@@ -63,6 +63,8 @@ import {
   AbstractSCBSceneRegisterManager,
 } from '@ohos/windowscene/Index';
 import { SCBKeyboardPanel } from '../keyboard/SCBKeyboardPanel';
+import { SCBFloatManager } from './multiwindow/SCBFloatManager';
+import { SCBSplitManager } from './multiwindow/SCBSplitManager';
 import { DesktopModeEnum, DesktopModeManager, } from '@ohos/launchercommon';
 import { StyleConstants } from '@ohos/launchercommon';
 import { FoldExpandAnimUtils } from '@ohos/launchercommon/Index';
@@ -158,6 +160,8 @@ export enum SCBDefaultZIndex {
   SIDE_EDGE_MANAGER = 4101,
   GESTURE_BACK = 4102,
   SIDE_EDGE_BAR = 4103,
+  /** 一步小窗贴边边栏触控层（高于 GESTURE_BACK / SIDE_EDGE_BAR） */
+  FLOAT_EDGE_BAR_TOUCH = 4104,
   SYSTEM_TOAST = 7000,
   SPACED_GESTURE = 7100,
   SPECIFIC_SCREENSHOT = 8000, // system window for SCREENSHOT
@@ -765,6 +769,7 @@ export struct SCBScreen {
     WinLog.showInfo(WinLogDomain.WMS_ROTATION,
       `[rotationAnimationFinished] screenRotationAnimCnt:${this.screenRotationAnimCnt}, ` +
         ` isTimeoutCheck:${isTimeoutCheck}`);
+    SCBWindowRotateController.getInstance().notifyRotationChange(screenProperty, SCBRotateChangeReason.ROTATE_END);
     if (isTimeoutCheck) {
       if (this.screenRotationAnimCnt > 0) {
         this.screenRotationAnimCnt = 1;
@@ -779,7 +784,6 @@ export struct SCBScreen {
     }
     this.keyboardSession?.setKeyboardRotationFlag(false);
     AppStorageUtil.setOrCreate('isScreenProperty', false, new DataProperty(true, false));
-    SCBWindowRotateController.getInstance().notifyRotationChange(screenProperty, SCBRotateChangeReason.ROTATE_END);
     if (this.screenRotationAnimCnt === 0) {
       SCBScreenSessionManager.getInstance().notifyScreenRotateToCallbacks(screenProperty,
         SCBRotateChangeReason.ROTATE_END);
@@ -862,10 +866,8 @@ export struct SCBScreen {
       return;
     }
     this.updateKeyboardStateInfo(keyboardState, isActive);
-    if (!this.keyboardSession.isFloatGravity()) {
-      this.keyboardSession.notifyKeyboardAnimationWillBegin(callingId, isActive, false, panelRect);
-      this.keyboardSession.notifyKeyboardAnimationCompleted(callingId, isActive, panelRect);
-    }
+    // notifyKeyboardAnimationCompleted 放到 changeKeyboardState 里 closeKeyboardSyncTransaction 之后，
+    // 保证底层 keyboardWillShow 先于 keyboardDidShow。
     SCBKeyboardManager.getInstance().closeKeyboardAnimation(false);
   }
 
@@ -980,6 +982,10 @@ export struct SCBScreen {
       this.keyboardSession.closeKeyboardSyncTransaction(isActive, withAnimation, false);
       this.keyboardSession.notifyKeyboardAnimationCompleted(callingId, isActive, panelRect);
     }
+    // Float keyboard avoid: do not rely only on keyboardShowCallbacks (may miss on some devices).
+    SCBFloatManager.getInstance().avoidFloatingWindowsForKeyboard(isActive);
+    // Split keyboard avoid: same reason as float above.
+    SCBSplitManager.getInstance().avoidSplitForKeyboard(isActive);
   }
 
   private setZIndexToManager() {
@@ -1762,6 +1768,19 @@ export struct SCBScreen {
       new SystemSceneOptions(
         {
           focusable: false,
+          touchable: true,
+          hitTestMode: HitTestMode.Default,
+          rotatable: true
+        }))
+
+    // 贴边边栏唯一入口：系统层 z=4104（屏幕坐标，视觉+点击）
+    this.systemSceneBuilder(this.scbSceneRegisterManager.getSystemSceneBuilder('SCBFloatEdgeBarOverlay'),
+      sceneSessionManager.SessionType.TYPE_PANEL, 'SCBFloatEdgeBarOverlay',
+      SCBDefaultZIndex.FLOAT_EDGE_BAR_TOUCH,
+      new SystemSceneOptions(
+        {
+          visibility: true,
+          focusable: true,
           touchable: true,
           hitTestMode: HitTestMode.Default,
           rotatable: true

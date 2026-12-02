@@ -97,6 +97,7 @@ import { desktopUtil, ItemUtils, SCBVisualEffectMgr } from '@ohos/componenthelpe
 import { SCBConstants, RotationConstants, VisualEffectConstants, DividerStyleConstants, } from '@ohos/commonconstants';
 import { OverlayCardInfo, OverlayCardState } from '@ohos/systemuicommon';
 import { ConfigurationConstant } from '@kit.AbilityKit';
+import { image } from '@kit.ImageKit';
 import power from '@ohos.power';
 import thermal from '@ohos.thermal';
 import { SCBSceneContainerViewModel } from './viewmodel/SCBSceneContainerViewModel';
@@ -109,6 +110,7 @@ import { RecentDelete } from '../recent/scenepanel/recentpanel/RecentDelete';
 import { SCBRotateUtils } from './utils/SCBRotateUtils';
 import { SCBDivider } from './SCBDivider';
 import { SCBScalingScene } from './SCBScalingScene';
+import { SCBOneStepSplitInputScene } from './SCBOneStepSplitInputScene';
 import { SCBSplitManager } from './multiwindow/SCBSplitManager';
 import { RecentFrameCallback } from './SCBScreen';
 
@@ -270,6 +272,9 @@ export struct SCBSceneContainer {
   private lastShowState: boolean = false;
   private enableShow: boolean = false;
   private onGestureChange?: (scbAction: SCBGestureAction) => void | Function;
+  private onMiniFloatClickInRecent?: () => void;
+  private onOneStepSplitClick?: (persistentId?: number, containerId?: number) => void;
+  private onOneStepSplitExit?: (containerId?: number) => void;
   private innerGestureHandler = (action: SCBGestureAction) => {
     if (this.onGestureChange) {
       this.onGestureChange(action)
@@ -387,6 +392,9 @@ export struct SCBSceneContainer {
       this.fullSubSessionRotationChange(screenProperty, sizeReason,
         this.sceneContainerSession.secondarySession?.dialogSessionList, this.sceneContainerSession.isFloat);
     }
+    // 键盘避让位移按屏幕高度百分比保存，跨旋转后基准失效（横屏比例到竖屏会放大成整块黑区），
+    // 旋转重排后复位，避免陈旧位移残留
+    SCBSplitManager.getInstance().resetKeyboardAvoidOnRotation(this.sceneContainerSession, screenProperty, sizeReason);
     this.checkContainerStateIfNeed();
   }
 
@@ -711,6 +719,14 @@ export struct SCBSceneContainer {
     if (this.sceneContainerSession.isFloat && this.sceneContainerSession.isActive &&
       (!this.sceneContainerSession.floatingParam.floatRecentAnimateFinished ||
       this.sceneContainerSession.floatingParam.floatInRecentFinished)) {
+      // 缩放中心已是上方水平居中(50%,0%)时，不再叠加按(0,0)推算的补偿，否则视觉会退回左上角缩放
+      const centerX = this.needRenderScale.centerX;
+      if (centerX === '50%' || centerX === 0.5) {
+        return {
+          x: this.needRenderSwiperTranslate.translateX,
+          y: this.needRenderSwiperTranslate.translateY
+        };
+      }
       // 前台悬浮窗在多任务中保持缩放中心(0,0)带来的额外偏移量
       let translateXForScale = this.needRenderClip.clipWidth.getVp() * ((1 - this.needRenderScale.scaleX) / 2 +
         0.5 * (1 - Math.cos(this.needRenderRotate.angle * Math.PI / 180)) * this.needRenderScale.scaleX / 2);
@@ -1102,7 +1118,15 @@ export struct SCBSceneContainer {
     }
   }
 
+  private isFloatRecentCardBackground(): boolean {
+    return this.sceneContainerSession.isFloat && this.needRenderShowInRecent.showInRecent &&
+      this.primarySceneParam.useBlurStandIn;
+  }
+
   private buildBlurStandIn(primary: boolean): boolean {
+    if (this.isFloatRecentCardBackground()) {
+      return false;
+    }
     if (primary && this.sceneContainerSession.primarySession && this.primarySceneParam.useBlurStandIn) {
       return true;
     }
@@ -1110,6 +1134,60 @@ export struct SCBSceneContainer {
       return true;
     }
     return false;
+  }
+
+  @Builder
+  floatRecentCardBackgroundBuilder() {
+    if (this.isFloatRecentCardBackground()) {
+      Column()
+        .size({ width: '100%', height: '100%' })
+        .opacity(this.primarySceneParam.blurScale)
+        .backgroundColor(this.getBlurStandInColor(true))
+        .borderRadius(this.getBorderRadius())
+        .clip(true)
+        .pixelRound({ end: PixelRoundCalcPolicy.FORCE_CEIL })
+    }
+  }
+
+  @Builder
+  primarySceneListBuilder(showBlurStandIn: boolean) {
+    ForEach(this.sceneContainerSession.getPrimarySessionList(), (sessionItem: SCBSceneSession) => {
+      if (sessionItem) {
+        Stack() {
+          if (this.primarySceneParam.blendMode) {
+            this.linearGradientBuilder({ sceneParam: this.primarySceneParam})
+          }
+          if (this.enableShowByPreBuild(PreBuildStage.PRE_BUILD_DONE)) {
+            Stack({ alignContent: Alignment.Start }) {
+              this.sceneBuilder({
+                sceneSession: sessionItem
+              })
+              this.animSnapshotBuilder();
+            }
+            .sceneSessionStyles({ sceneParam: this.primarySceneParam })
+
+            if (sessionItem.isPcAppInPad &&
+              this.sceneContainerSession.pcLeft !== 0 && this.sceneContainerSession.pcTop != 0) {
+              this.specificSceneBuilder({ specificSceneSessionList: this.priSubList })
+              this.specificSceneBuilder({ specificSceneSessionList: this.priDialogList })
+            }
+          }
+        }
+        .linearOpacityStyles({ sceneParam: this.primarySceneParam })
+        .onAppear(() => {
+          this.primarySceneParam.persistentId = sessionItem.session.persistentId;
+        }).onDisAppear(() => {
+          this.primarySceneParam.persistentId = -1;
+        })
+      }
+
+    }, (item: SCBSceneSession) => item?.session.persistentId.toString())
+    this.effectComponentBuilder(true);
+    this.splitBorderBuilder(true)
+    if (showBlurStandIn) {
+      this.blurStandInBuilder(true)
+      this.blurStandInIconBuilder(true)
+    }
   }
 
   private getBlurStandInColor(primary: boolean): string {
@@ -1308,6 +1386,7 @@ export struct SCBSceneContainer {
         }
         if (this.enableShowByPreBuild(PreBuildStage.PRE_BUILD_SCENE)) {
           Stack({ alignContent: Alignment.TopStart }) {
+            this.floatRecentCardBackgroundBuilder()
             Stack() {
               Stack({
                 alignContent: CloseAppManager.getInstance().getStartAppType() === StartType.CARD ?
@@ -1321,48 +1400,39 @@ export struct SCBSceneContainer {
                 Stack() {
                   if (!this.sceneContainerSession.isMidScene) {
                     // primary scene
-                    Stack({ alignContent: Alignment.TopStart }) {
-                      ForEach(this.sceneContainerSession.getPrimarySessionList(), (sessionItem: SCBSceneSession) => {
-                        if (sessionItem) {
-                          Stack() {
-                            if (this.primarySceneParam.blendMode) {
-                              this.linearGradientBuilder({ sceneParam: this.primarySceneParam})
-                            }
-                            // Scene Session
-                            if (this.enableShowByPreBuild(PreBuildStage.PRE_BUILD_DONE)) {
-                              Stack({ alignContent: Alignment.Start }) {
-                                this.sceneBuilder({
-                                  sceneSession: sessionItem
-                                })
-                                this.animSnapshotBuilder();
-                              }
-                              .sceneSessionStyles({ sceneParam: this.primarySceneParam })
-
-                              if (sessionItem.isPcAppInPad &&
-                                this.sceneContainerSession.pcLeft !== 0 && this.sceneContainerSession.pcTop != 0) {
-                                this.specificSceneBuilder({ specificSceneSessionList: this.priSubList })
-                                this.specificSceneBuilder({ specificSceneSessionList: this.priDialogList })
-                              }
-                            }
-                          }
-                          .linearOpacityStyles({ sceneParam: this.primarySceneParam })
-                          .onAppear(() => {
-                            this.primarySceneParam.persistentId = sessionItem.session.persistentId;
-                          }).onDisAppear(() => {
-                            this.primarySceneParam.persistentId = -1;
+                    if (this.isFloatRecentCardBackground()) {
+                      Stack({ alignContent: Alignment.Center }) {
+                        Stack({ alignContent: Alignment.TopStart }) {
+                          this.primarySceneListBuilder(false)
+                        }
+                        .id('primaryStack')
+                        .width(this.primarySceneParam.width)
+                        .height(this.primarySceneParam.height)
+                        .sceneStyles({ sceneParam: this.primarySceneParam }, this.getBlurScale(true), false)
+                        .clip(this.dividerParam.needClip)
+                      }
+                      .width(StyleConstants.PERCENTAGE_100)
+                      .height(StyleConstants.PERCENTAGE_100)
+                    } else {
+                      Stack({ alignContent: Alignment.TopStart }) {
+                        this.primarySceneListBuilder(true)
+                        if (this.scenePanelState === ScenePanelState.SPLIT &&
+                          this.sceneContainerSession.isActive &&
+                          this.sceneContainerSession.isOneStepSplit()) {
+                          SCBOneStepSplitInputScene({
+                            sceneContainerSession: this.sceneContainerSession,
+                            screenProperty: $screenProperty,
+                            onTap: () => this.onOneStepSplitClick?.(
+                              this.sceneContainerSession.primarySession?.session.persistentId,
+                              this.sceneContainerSession.containerId),
                           })
                         }
-
-                      }, (item: SCBSceneSession) => item?.session.persistentId.toString())
-                      this.effectComponentBuilder(true);
-                      this.splitBorderBuilder(true)
-                      this.blurStandInBuilder(true)
-                      this.blurStandInIconBuilder(true)
+                      }
+                      .id('primaryStack')
+                      .sceneRectStyles({ sceneParam: this.primarySceneParam })
+                      .sceneStyles({ sceneParam: this.primarySceneParam }, this.getBlurScale(true), false)
+                      .clip(this.dividerParam.needClip)
                     }
-                    .id('primaryStack')
-                    .sceneRectStyles({ sceneParam: this.primarySceneParam })
-                    .sceneStyles({ sceneParam: this.primarySceneParam }, this.getBlurScale(true), false)
-                    .clip(this.dividerParam.needClip)
 
                     // secondary scene
                     if (this.sceneContainerSession.secondarySession) {
@@ -1416,6 +1486,7 @@ export struct SCBSceneContainer {
                         sceneContainerSession: $sceneContainerSession,
                         screenProperty: $screenProperty,
                         onGestureChange: this.onGestureChange,
+                        onOneStepSplitExit: this.onOneStepSplitExit,
                       })
                     }
                   }
@@ -1454,8 +1525,9 @@ export struct SCBSceneContainer {
             if (this.sceneContainerSession.isFloat) {
               SCBScalingScene({
                 sceneContainerSession: this.sceneContainerSession,
-                screenProperty: this.screenProperty,
+                screenProperty: $screenProperty,
                 floatingParam: this.floatingParam,
+                onMiniFloatClickInRecent: this.onMiniFloatClickInRecent,
               })
             }
           }

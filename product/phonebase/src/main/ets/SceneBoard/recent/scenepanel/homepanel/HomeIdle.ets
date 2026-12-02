@@ -107,6 +107,9 @@ export class HomeIdle extends FSMState {
   private toSelfIdleUpdate(): void {
     let event = FSMEvent.builder(ScenePanelEvents.EVENT_GESTURE_END, () => {
       if (this.isFromHomeState) {
+        if (this.callback?.onSwipeUpAtHome?.()) {
+          return false;
+        }
         this.controller?.enterFirstHomePage(this.panelManager.getScreenProperty().screenId);
       } else {
         this.callback?.enterHomeIdle();

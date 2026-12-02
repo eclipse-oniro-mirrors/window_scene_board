@@ -55,6 +55,10 @@ class OneStepStateManager {
     let isEnterFloating = this.state_ === OneStepState.ENTER_FLOATING;
     return isEnterSplit || isEnterMidScene || isEnterFloating;
   }
+
+  public isEnterHomeByOneStep(): boolean {
+    return this.state_ === OneStepState.ENTER_SPLIT || this.state_ === OneStepState.ENTER_MID_SCENE;
+  }
 }
 
 export const oneStepStateManagerInstance = SingletonHelper.getInstance(OneStepStateManager, TAG);

@@ -4992,8 +4992,6 @@ export class PageDesktopViewModel extends BaseViewModel implements IPageDesktopV
       menuInfoList.push(open);
     }
 
-    this.checkAddMultiWindowMenu(appInfo, menuInfoList);
-
     this.checkFormInfoList(appInfo, menuInfoList, formDialog);
 
     this.checkAddToOuterMenu(appInfo, menuInfoList);
@@ -5018,79 +5016,6 @@ export class PageDesktopViewModel extends BaseViewModel implements IPageDesktopV
       }
     }
     return menuInfoList;
-  }
-
-  private checkAddMultiWindowMenu(appInfo: AppItemInfo, menuInfoList: MenuInfo[]) {
-    if(this.supportWindowMode(appInfo,bundleManager.SupportWindowMode.FLOATING)){
-      let openFromFloatingWindow: MenuInfo = new MenuInfo();
-      openFromFloatingWindow.menuType = CommonConstants.MENU_TYPE_FIXED;
-      openFromFloatingWindow.menuImgSrc = '/common/pics/ic_public_add_norm.svg';
-      openFromFloatingWindow.menuText = $r('app.string.app_menu_open_from_floating_window');
-      openFromFloatingWindow.onMenuClick = (params: Map<string, Object>): void => {
-        ContractedFolderLayoutViewModel.getInstance().updateOpenFolderStatus(0);
-        params.set(SCBConstants.IS_START_BY_LAUNCHTYPE_CONFIG, true);
-        if (appInfo?.enableNewAppInstance) {
-          params.set(SCBConstants.CREATE_NEW_APP_INSTANCE_KEY, true);
-        }
-        if ((appInfo.appIndex ?? 0) > 0) {
-          params.set(SCBConstants.START_APP_CLONE_INDEX, (appInfo.appIndex ?? 0));
-        }
-        params.set(SCBConstants.OPEN_IN_NEW_WINDOW, true);
-        this.jumpToWithMode(SCBSceneMode.FLOATING, appInfo.abilityName, appInfo.bundleName, appInfo.moduleName, params);
-      };
-      menuInfoList.push(openFromFloatingWindow);
-      log.showInfo(TAG, 'Launcher push menu item openFromFloatingWindow');
-    }
-
-    if(this.supportWindowMode(appInfo,bundleManager.SupportWindowMode.SPLIT)){
-      let openFromSplitScreen: MenuInfo = new MenuInfo();
-      openFromSplitScreen.menuType = CommonConstants.MENU_TYPE_FIXED;
-      openFromSplitScreen.menuImgSrc = '/common/pics/ic_public_add_norm.svg';
-      openFromSplitScreen.menuText = $r('app.string.app_menu_open_from_split_screen');
-      openFromSplitScreen.onMenuClick = (params: Map<string, Object>): void => {
-        ContractedFolderLayoutViewModel.getInstance().updateOpenFolderStatus(0);
-        params.set(SCBConstants.IS_START_BY_LAUNCHTYPE_CONFIG, true);
-        if (appInfo?.enableNewAppInstance) {
-          params.set(SCBConstants.CREATE_NEW_APP_INSTANCE_KEY, true);
-        }
-        if ((appInfo.appIndex ?? 0) > 0) {
-          params.set(SCBConstants.START_APP_CLONE_INDEX, (appInfo.appIndex ?? 0));
-        }
-        params.set(SCBConstants.OPEN_IN_NEW_WINDOW, true);
-        this.jumpToWithMode(SCBSceneMode.PRIMARY, appInfo.abilityName, appInfo.bundleName, appInfo.moduleName, params);
-      };
-      menuInfoList.push(openFromSplitScreen);
-      log.showInfo(TAG, 'Launcher push menu item openFromSplitScreen');
-    }
-  }
-
-  private enableMultiWindowMenu(appInfo: AppItemInfo): boolean {
-    if (DeviceHelper.isPC()) {
-      return false;
-    }
-    let containerSessionList = SCBSceneSessionManager.getInstance().getAllContainerSessionList();
-    let floatingSessionList = SCBSceneSessionManager.getInstance().getFloatingSessionList();
-    let find = containerSessionList.findItemByBundleInfo(appInfo.abilityName, appInfo.bundleName, appInfo.moduleName);
-    let top = containerSessionList.getTopActiveSession();
-    let findFloat =
-      floatingSessionList.findItemByBundleInfo(appInfo.abilityName, appInfo.bundleName, appInfo.moduleName);
-    if (find?.isSplit || findFloat?.isFloat || top?.isSplit) {
-      return false;
-    }
-    return true;
-  }
-
-  private supportWindowMode(
-    appInfo: AppItemInfo,
-    targetMode: bundleManager.SupportWindowMode
-  ): boolean {
-    if(!this.enableMultiWindowMenu(appInfo)) {
-      return false;
-    }
-    const abilityInfo = SCBSceneSessionManager.getInstance()
-      .getAbilityInfo(appInfo.bundleName, appInfo.moduleName, appInfo.abilityName);
-    if (!abilityInfo?.supportWindowModes) return false;
-    return abilityInfo.supportWindowModes.includes(targetMode);
   }
 
   // 卸载打点
