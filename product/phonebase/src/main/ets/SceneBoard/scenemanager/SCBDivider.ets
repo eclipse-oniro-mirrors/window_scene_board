@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Copyright (c) 2026 Hunan OpenValley Digital Industry Development Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -169,26 +169,9 @@ export struct SCBDivider {
     SCBSplitManager.getInstance().swapSplitSessions(this.sceneContainerSession, this.screenProperty);
   }
 
-  private saveSplitCombo(): void {
-    if (this.isDividerInteractionBlocked()) {
-      this.closeSplitMenu();
-      return;
-    }
-    SCBSplitManager.getInstance().saveSplitCombo(this.sceneContainerSession, () => {
-      this.closeSplitMenu();
-    });
-  }
-
   @Builder
   private splitMenuBuilder() {
     Menu() {
-      // 保存组合
-      MenuItem({
-        content: $r('app.string.save_to_split_combo')
-      })
-        .onClick(() => {
-          this.saveSplitCombo();
-        })
       // 互换
       MenuItem({
         content: this.dividerParam.isUpDownSplit() ?
