@@ -121,8 +121,11 @@ export class RecentDelete {
       log.showInfo(`session Unclearable.`);
       return true;
     }
-    if (session.primarySession?.sceneInfo.isLockedInRecent || session.secondarySession?.sceneInfo.isLockedInRecent) {
-      log.showInfo(`session locked. ${session.primarySession?.sceneInfo.isLockedInRecent} ${session.secondarySession?.sceneInfo.isLockedInRecent}`);
+    if (session.isAppLockedForbidDelete ||
+      session.primarySession?.sceneInfo.isLockedInRecent ||
+      session.secondarySession?.sceneInfo.isLockedInRecent) {
+      log.showInfo(`session locked. ${session.isAppLockedForbidDelete} ` +
+        `${session.primarySession?.sceneInfo.isLockedInRecent} ${session.secondarySession?.sceneInfo.isLockedInRecent}`);
       return true;
     }
     let sceneInfo = session?.primarySession?.sceneInfo;

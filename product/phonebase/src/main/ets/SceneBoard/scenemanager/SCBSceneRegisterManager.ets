@@ -33,6 +33,7 @@ import { SCBBrightnessPanel } from '../brightnesspanel/pages/SCBBrightnessPanel'
 import lazy { SCBScreenMattesPanel } from '@ohos/foldeffect/src/main/ets/pages/SCBScreenMattesPanel';
 import lazy { OneHandModeBackground } from './onehandmode/OneHandModeBackground';
 import lazy { SCBSingleHandController } from './onehandmode/SCBSingleHandController';
+import { SCBFloatEdgeBarTouchOverlay } from './multiwindow/SCBFloatEdgeBarOverlay';
 import { DeviceHelper } from '@ohos/frameworkwrapper';
 
 const TAG = 'SCBSceneRegisterManager';
@@ -121,6 +122,10 @@ const log = LogHelper.getLogHelper(LogDomain.WINDOW, TAG);
   OneHandModeBackground({screenProp: $$.screenProp});
 }
 
+@Builder function floatEdgeBarTouchBuilder($$: SystemSceneBuilderParam) {
+  SCBFloatEdgeBarTouchOverlay({ screenProp: $$.screenProp, persistentId: $$.persistentId });
+}
+
 export class SCBSceneRegisterManager extends AbstractSCBSceneRegisterManager {
   private static instances: SCBSceneRegisterManager;
 
@@ -150,6 +155,7 @@ export class SCBSceneRegisterManager extends AbstractSCBSceneRegisterManager {
     this.systemSceneBuilderMap.set('SmartDockPcMode', pcSmartDockBuilder);
     this.systemSceneBuilderMap.set('SCBbrightnessPanel', brightnessPanelBuilder);
     this.systemSceneBuilderMap.set('OneHandModeBackground', oneHandModeBackgroundBuilder);
+    this.systemSceneBuilderMap.set('SCBFloatEdgeBarOverlay', floatEdgeBarTouchBuilder);
     if (DeviceHelper.isLargeInFoldProduct()) {
       this.systemSceneBuilderMap.set('SCBScreenMattesPanel', screenMattesPanelBuilder);
     }

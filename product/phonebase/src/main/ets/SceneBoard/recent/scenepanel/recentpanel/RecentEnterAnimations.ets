@@ -97,7 +97,7 @@ export class RecentEnterAnimations {
       (...args: AnimateExArgsType[]) => {
         let floatingSessionList = args[0] as SCBSceneContainerSessionArray;
         floatingSessionList.forEach(item => {
-          if (!item.primarySession?.isActive) {
+          if (item.floatingParam.isMinFloating || !item.primarySession?.isActive) {
             let name = item.getName();
             item.needRenderVisibility.setVisibilityWithDfx(true, TAG, 'enterRecentAnimationForFloatingSessions', name);
             item.needRenderAlpha.setNeedRenderAlphaWithDfx(1.0, TAG, 'enterRecentAnimationForFloatingSessions', name);
@@ -901,7 +901,8 @@ export class RecentEnterAnimations {
     } else {
       recentFlexibleMultiScale = RecentsStyleConstants.RECENT_SINGLE_MIDWAY_SCALE;
     }
-    let floatingSessionList = this.panelManager.getFloatingSessionListForView();
+    let floatingSessionList = this.panelManager.getFloatingSessionListForView()
+      .filter((item: SCBSceneContainerSession) => !item.floatingParam.isMinimized);
     if (floatingSessionList.length > 0) {
       animateExStart('enterRecentAnimationForFloatingSessions', floatingSessionList);
     }
@@ -1070,7 +1071,8 @@ export class RecentEnterAnimations {
         this.updateScaleAndRadiusInAnimation(recentScale, borderRadius);
       });
     }
-    let floatingSessionList = this.panelManager.getFloatingSessionListForView();
+    let floatingSessionList = this.panelManager.getFloatingSessionListForView()
+      .filter((item: SCBSceneContainerSession) => !item.floatingParam.isMinimized);
     if (floatingSessionList.length > 0) {
       animationNum++;
       animateTo({
@@ -1082,7 +1084,7 @@ export class RecentEnterAnimations {
         }
       }, () => {
         floatingSessionList.forEach(item => {
-          if (item && !item.primarySession?.isActive) {
+          if (item && (item.floatingParam.isMinFloating || !item.primarySession?.isActive)) {
             item.needRenderVisibility.setVisibilityWithDfx(true, TAG, 'startMultiRowDropAnimation', item.getName());
             item.needRenderAlpha.setNeedRenderAlphaWithDfx(1.0, TAG, 'startMultiRowDropAnimation', item.getName());
           }

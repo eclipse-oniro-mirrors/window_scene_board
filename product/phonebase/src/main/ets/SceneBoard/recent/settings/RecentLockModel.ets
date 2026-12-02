@@ -18,6 +18,7 @@ import {
   SCBSceneContainerSession,
   SCBSceneContainerSessionArray,
   SCBScenePanelManager,
+  SCBSceneSessionManager,
   RecentsStyleConstants
 } from '@ohos/windowscene';
 import { LockPreference, RecentLockUtils, EventConstants } from '@ohos/launchercommon';
@@ -207,6 +208,13 @@ export class RecentLockModel {
           item.moduleName === container.primarySession?.sceneInfo.moduleName);
       if (!CheckEmptyUtils.isEmpty(lockItem)) {
         container.primarySession.sceneInfo.isLockedInRecent = true;
+        container.isAppLockedForbidDelete = true;
+        if (container.primarySession.session) {
+          SCBSceneSessionManager.getInstance().getScenePersistent().setLockInRecentStatus(
+            container.primarySession.session.persistentId, true);
+        }
+        container.needRenderLockIconScale.setLockIconScale(1);
+        container.needRenderLockIconOpacity.setLockIconOpacity(1);
         log.info(TAG, `set lock ${container.getName()}`);
       }
     })

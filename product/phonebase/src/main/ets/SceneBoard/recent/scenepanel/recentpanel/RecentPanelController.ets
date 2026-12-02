@@ -15,7 +15,7 @@
 
 import type { RecentPanelSession } from './RecentPanelSession';
 import { LogDomain, LogHelper } from '@ohos/basicutils';
-import type { SCBSceneContainerSessionArray } from '@ohos/windowscene';
+import { SCBScenePanelManager, type SCBSceneContainerSessionArray } from '@ohos/windowscene';
 import systemparameter from '@ohos.systemParameterEnhance';
 import { FollowingFromAppCallbackBase } from '../apppanel/AppCallbacks';
 import { SCBScenePanelFSM } from '../SCBScenePanelFSM';
@@ -65,6 +65,12 @@ export class RecentPanelController {
   public enterHomeIdleIfNeed(callback: FollowingFromAppCallbackBase, offsetX: number, offsetY: number): boolean {
     let currContainerSession = this.scenePanelSessionList.getTopActiveSession();
     if (!currContainerSession) {
+      let floatSessionCount = SCBScenePanelManager.getInstance().getFloatingSessionList()
+        .getActiveSceneContainerSessionCount();
+      if (floatSessionCount > 0) {
+        SCBScenePanelFSM.getInstance().setCurrentStateToHome();
+        return true;
+      }
       log.showWarn('current session is null');
       callback.enterHomeIdle(offsetX, offsetY);
       SCBScenePanelFSM.getInstance().setCurrentStateToHome();

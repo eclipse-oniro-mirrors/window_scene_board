@@ -19,6 +19,8 @@ export interface HomeIdleCallback extends GestureCallbackBase {
   enterHomeIdle: () => void;
   update: GestureCallbackType;
   onEnterOverView: () => void;
+  /** 桌面 HomeIdle 短上滑：返回 true 表示浮窗已消费 */
+  onSwipeUpAtHome?: () => boolean;
 }
 
 export interface EmergencyHomeIdleCallback extends GestureCallbackBase {

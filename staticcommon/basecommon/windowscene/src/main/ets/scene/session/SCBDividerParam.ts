@@ -185,6 +185,26 @@ export class SceneParam {
     this.blurRadius = param.blurRadius;
     this.needMidSceneBlockCover = param.needMidSceneBlockCover;
   }
+
+  /**
+   * Copy the complete visual/constraint state needed when a remaining split scene is promoted
+   * into the canonical primary slot. Keep midSceneCopyTo semantics unchanged for its other callers.
+   */
+  public copyForOneStepPromotionFrom(param: SceneParam): void {
+    if (!param) {
+      return;
+    }
+    this.midSceneCopyTo(param);
+    this.gradientPos = param.gradientPos;
+    this.minHeight = param.minHeight;
+    this.sceneInnerFreeze = param.sceneInnerFreeze;
+    this.useBlurStandIn = param.useBlurStandIn;
+    this.needMidSceneBlurCover = param.needMidSceneBlurCover;
+    this.blurStandInColor = param.blurStandInColor;
+    this.maxDividerWidth = param.maxDividerWidth;
+    this.minDividerWidth = param.minDividerWidth;
+    this.isSplitExchange = param.isSplitExchange;
+  }
 }
 
 const BACKBOARD_WIDTH = 8;
@@ -380,7 +400,7 @@ export class SCBDividerParam {
    */
   @Track splitMovingMode: SCBSceneMode = SCBSceneMode.UNDEFINED;
 
-  splitOrderIsNotReverse: boolean = true;
+  @Track splitOrderIsNotReverse: boolean = true;
 
   @Track isShowIcon: Boolean = false;
 
@@ -1774,11 +1794,11 @@ export class SCBDividerParam {
   /**
    * updateDividerParamWithRatio, default 1 / 2
    * @param { SCBScreenProperty } screenProperty
+   * @param { number } ratio primary scene ratio
    */
   public updateDividerParamWithRatio(screenProperty: SCBScreenProperty, ratio: number = 1 / 2): void {
     // screenLength orthogonal to divider
     this.needCutOut = this.isUpDownSplit() ? true : false;
-    this.splitOrderIsNotReverse = true;
     this.notifyAvoidAreaChange(screenProperty);
     let screenLength = this.isUpDownSplit() ? px2vp(screenProperty.height) : px2vp(screenProperty.width);
     let dividerPct = DividerStyleConstants.DIVIDER_HEIGHT / screenLength;
@@ -1921,6 +1941,19 @@ export class SCBDividerParam {
       this.secSizePct = sizePct;
     } else {
       this.primSizePct = sizePct;
+    }
+  }
+
+  /**
+   * 从 primary/secondary SceneParam 的 width/height 同步 primSizePct、secSizePct
+   */
+  public syncSizePctFromSceneParam(): void {
+    if (this.isUpDownSplit()) {
+      this._primSizePct = this.parseStrPctToNum(this.primary.height);
+      this._secSizePct = this.parseStrPctToNum(this.secondary.height);
+    } else {
+      this._primSizePct = this.parseStrPctToNum(this.primary.width);
+      this._secSizePct = this.parseStrPctToNum(this.secondary.width);
     }
   }
 
