@@ -3344,6 +3344,11 @@ declare namespace sceneSessionManager {
   function supportCreateFloatWindow(): void;
 
   /**
+   * Apply feature config to scene session manager.
+   */
+  function applyFeatureConfig(config: Record<string, string>): void;
+
+  /**
    * Register the callback of scene session destruct.
    * @param type: 'sceneSessionDestruct'.
    */
