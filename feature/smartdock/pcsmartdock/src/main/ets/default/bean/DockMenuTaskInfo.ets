@@ -25,7 +25,8 @@ export enum DockMenuCategoryType {
 
 export enum DockMenuDataType {
   TYPE_CATEGORY = 0,
-  TYPE_TASK = 1
+  TYPE_TASK = 1,
+  TYPE_WINDOW_GROUP = 2
 }
 
 /**

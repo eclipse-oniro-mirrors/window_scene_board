@@ -31,7 +31,11 @@ export enum StatusBarConnectEvent {
   UPDATE_STATUSBAR_ICON = 5,
   UPDATE_RIGHT_MENU_CLICK_HANDLER = 6,
   ON_ICON_CLICK = 7,
-  UPDATE_HOVERTIPS = 8
+  UPDATE_HOVERTIPS = 8,
+  UPDATE_STATUSBAR_MENU_ITEM = 9,
+  UPDATE_STATUSBAR_SUB_MENU_ITEM = 10,
+  IS_STATUSBAR_CAPABILITY_SUPPORTED = 11,
+  STATUS_BAR_ICON_HOVER = 12
 }
 
 export interface StatusBarServiceInfo {
@@ -50,6 +54,9 @@ export interface StatusBarData {
   operationHeight?: number;
   instanceKey?: string;
   hoverTips?: string;
+  statusBarMenuItem?: statusBar.StatusBarMenuItem;
+  statusBarSubMenuItem?: statusBar.StatusBarSubMenuItem;
+  isCapabilitySupported?: boolean;
 }
 
 type StatusBarServiceListener = (data: StatusBarServiceInfo, callback?: Function) => void;

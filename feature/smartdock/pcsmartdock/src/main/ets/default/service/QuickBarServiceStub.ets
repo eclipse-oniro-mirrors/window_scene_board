@@ -17,7 +17,7 @@ import { LogDomain, LogHelper } from '@ohos/basicutils';
 import { SCBWindowSceneConfig } from '@ohos/frameworkwrapper';
 import { SCBConstants } from '@ohos/commonconstants';
 import { rpc } from '@kit.IPCKit';
-import { bundleManager } from '@kit.AbilityKit';
+import { abilityAccessCtrl, bundleManager, Permissions } from '@kit.AbilityKit';
 import { QuickBarConnectEvent, QuickBarServiceManager } from './QuickBarServiceManager';
 import { ErrorCode } from '../utils/DockMenuTaskUtils';
 import { PcDockHiSysEventMgr } from '../manager/PcDockHiSysEventMgr';
@@ -25,6 +25,9 @@ import { PcDockHiSysEventMgr } from '../manager/PcDockHiSysEventMgr';
 const TAG = 'QuickBarServiceStub';
 const log: LogHelper = LogHelper.getLogHelper(LogDomain.SYS_UI, TAG);
 const CHECK_TAG = 'PCService_QuickBarManager';
+// 快捷栏图标/进度接口所需权限，需与 kit 侧 d.ets 声明保持一致
+const PERMISSION_SET_ABILITY_INSTANCE_INFO: Permissions =
+  'ohos.permission.SET_ABILITY_INSTANCE_INFO' as Permissions;
 
 export class QuickBarStub extends rpc.RemoteObject {
   constructor(des: string) {
@@ -76,6 +79,36 @@ export class QuickBarStub extends rpc.RemoteObject {
           break;
         case QuickBarConnectEvent.DELETE_QUICK_TASK:
           await this.deleteQuickTask(bundleName, data, reply);
+          break;
+        case QuickBarConnectEvent.ADD_QUICK_BAR_GROUP:
+          await this.addQuickBarGroup(bundleName, data, reply);
+          break;
+        case QuickBarConnectEvent.GET_QUICK_BAR_GROUPS:
+          await this.getQuickBarGroups(bundleName, reply);
+          break;
+        case QuickBarConnectEvent.DELETE_QUICK_BAR_GROUP:
+          await this.deleteQuickBarGroup(bundleName, data, reply);
+          break;
+        case QuickBarConnectEvent.SET_WINDOW_TO_GROUP:
+          await this.setWindowToGroup(bundleName, data, reply);
+          break;
+        case QuickBarConnectEvent.SET_QUICK_BAR_COMBINE_ICON:
+          await this.setQuickBarCombineIcon(bundleName, data, reply);
+          break;
+        case QuickBarConnectEvent.SET_QUICK_BAR_LAYERED_ICON:
+          await this.setQuickBarLayeredIcon(bundleName, data, reply);
+          break;
+        case QuickBarConnectEvent.SET_PROGRESS_STATE:
+          await this.setProgressState(bundleName, data, reply);
+          break;
+        case QuickBarConnectEvent.SET_PROGRESS_VALUE:
+          await this.setProgressValue(bundleName, data, reply);
+          break;
+        case QuickBarConnectEvent.IS_QUICKBAR_CAPABILITY_SUPPORTED:
+          // 手机形态已在方法入口返回 false，此处为非手机（PC/平板）形态，快捷栏能力可用。
+          // 回包协议与 kit 侧 handleReplyMessage 对齐：先回 error 标志位(false)，再回能力值
+          reply.writeBoolean(false);
+          reply.writeBoolean(true);
           break;
       }
       return true;
@@ -142,6 +175,102 @@ export class QuickBarStub extends rpc.RemoteObject {
     PcDockHiSysEventMgr.reportOperationTask(bundleName, 'delMenu');
     const res: number = await QuickBarServiceManager.getInstance().deleteQuickTask(bundleName, data, reply);
     this.processErrorCode(res, reply);
+  }
+
+  private async addQuickBarGroup(bundleName: string, data: rpc.MessageSequence,
+    reply: rpc.MessageSequence): Promise<void> {
+    log.showInfo(`addQuickBarGroup`);
+    PcDockHiSysEventMgr.reportOperationCategory(bundleName, 'addMenu');
+    const res: number = await QuickBarServiceManager.getInstance().addQuickBarGroup(bundleName, data, reply);
+    this.processErrorCode(res, reply);
+  }
+
+  private async getQuickBarGroups(bundleName: string, reply: rpc.MessageSequence): Promise<void> {
+    log.showInfo(`getQuickBarGroups`);
+    const res: number = await QuickBarServiceManager.getInstance().getQuickBarGroups(bundleName, reply);
+    this.processErrorCode(res, reply);
+  }
+
+  private async deleteQuickBarGroup(bundleName: string, data: rpc.MessageSequence,
+    reply: rpc.MessageSequence): Promise<void> {
+    log.showInfo(`deleteQuickBarGroup`);
+    PcDockHiSysEventMgr.reportOperationCategory(bundleName, 'delMenu');
+    const res: number = await QuickBarServiceManager.getInstance().deleteQuickBarGroup(bundleName, data, reply);
+    this.processErrorCode(res, reply);
+  }
+
+  private async setWindowToGroup(bundleName: string, data: rpc.MessageSequence,
+    reply: rpc.MessageSequence): Promise<void> {
+    log.showInfo(`setWindowToGroup`);
+    const res: number = await QuickBarServiceManager.getInstance().setWindowToGroup(bundleName, data, reply);
+    this.processErrorCode(res, reply);
+  }
+
+  private async setQuickBarCombineIcon(bundleName: string, data: rpc.MessageSequence,
+    reply: rpc.MessageSequence): Promise<void> {
+    log.showInfo(`setQuickBarCombineIcon bundleName: ${bundleName}`);
+    if (!this.checkCallingPermission()) {
+      this.writeErrorCode(ErrorCode.NO_PERMISSION, reply);
+      return;
+    }
+    const res: number = await QuickBarServiceManager.getInstance().setQuickBarCombineIcon(bundleName, data, reply);
+    this.processErrorCode(res, reply);
+  }
+
+  private async setQuickBarLayeredIcon(bundleName: string, data: rpc.MessageSequence,
+    reply: rpc.MessageSequence): Promise<void> {
+    log.showInfo(`setQuickBarLayeredIcon bundleName: ${bundleName}`);
+    if (!this.checkCallingPermission()) {
+      this.writeErrorCode(ErrorCode.NO_PERMISSION, reply);
+      return;
+    }
+    const res: number = await QuickBarServiceManager.getInstance().setQuickBarLayeredIcon(bundleName, data, reply);
+    this.processErrorCode(res, reply);
+  }
+
+  private async setProgressState(bundleName: string, data: rpc.MessageSequence,
+    reply: rpc.MessageSequence): Promise<void> {
+    log.showInfo(`setProgressState bundleName: ${bundleName}`);
+    if (!this.checkCallingPermission()) {
+      this.writeErrorCode(ErrorCode.NO_PERMISSION, reply);
+      return;
+    }
+    const res: number = await QuickBarServiceManager.getInstance().setProgressState(bundleName, data, reply);
+    this.processErrorCode(res, reply);
+  }
+
+  private async setProgressValue(bundleName: string, data: rpc.MessageSequence,
+    reply: rpc.MessageSequence): Promise<void> {
+    log.showInfo(`setProgressValue bundleName: ${bundleName}`);
+    if (!this.checkCallingPermission()) {
+      this.writeErrorCode(ErrorCode.NO_PERMISSION, reply);
+      return;
+    }
+    const res: number = await QuickBarServiceManager.getInstance().setProgressValue(bundleName, data, reply);
+    this.processErrorCode(res, reply);
+  }
+
+  // 校验调用方是否具备 ohos.permission.SET_ABILITY_INSTANCE_INFO
+  private checkCallingPermission(): boolean {
+    try {
+      const callerTokenId: number = rpc.IPCSkeleton.getCallingTokenId();
+      const accessManager: abilityAccessCtrl.AtManager = abilityAccessCtrl.createAtManager();
+      const grantStatus: abilityAccessCtrl.GrantStatus =
+        accessManager.verifyAccessTokenSync(callerTokenId, PERMISSION_SET_ABILITY_INSTANCE_INFO);
+      if (grantStatus === abilityAccessCtrl.GrantStatus.PERMISSION_DENIED) {
+        log.showError(`checkCallingPermission denied, tokenId: ${callerTokenId}`);
+        return false;
+      }
+      return true;
+    } catch (err) {
+      log.showError(`checkCallingPermission failed, code: ${err?.code}, msg: ${err?.message}`);
+      return false;
+    }
+  }
+
+  private writeErrorCode(errorCode: number, reply: rpc.MessageSequence): void {
+    reply.writeBoolean(true);
+    reply.writeInt(errorCode);
   }
 
   private processErrorCode(res: number, reply: rpc.MessageSequence): void {

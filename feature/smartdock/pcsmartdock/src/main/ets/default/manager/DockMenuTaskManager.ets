@@ -139,7 +139,8 @@ export class DockMenuTaskManager {
         categoryName: item.categoryName,
         categoryType: item.categoryType,
         createTime: item.createTime,
-        taskList: []
+        taskList: [],
+        categoryIconImg: item.taskIconImg
       });
       categoryInfo.maxCategoryId = Math.max(categoryInfo.maxCategoryId, item.categoryId);
     });
@@ -200,6 +201,28 @@ export class DockMenuTaskManager {
     log.showWarn('addCategory:' + JSON.stringify(category) + ' len:' + categoryInfo.categoryList.length);
     DockRdbManager.getInstance().insertDockMenuCategory(category);
     return category;
+  }
+
+  /**
+   * 把窗口绑定到分组（同一窗口只保留最后一次绑定）
+   */
+  public async addWindowGroup(bundleName: string, categoryId: number, windowId: number): Promise<number> {
+    let categoryInfo = await this.getCategoryInfo(bundleName);
+    if (!categoryInfo) {
+      log.showError('no category info');
+      return ErrorCode.GROUP_NOT_FOUND;
+    }
+    DockRdbManager.getInstance().deleteWindowGroup(bundleName, windowId);
+    DockRdbManager.getInstance().insertWindowGroup(bundleName, categoryId, windowId);
+    return ErrorCode.OK;
+  }
+
+  /**
+   * 解绑窗口（窗口从分组移除，不归属任何分组）
+   */
+  public async removeWindowGroup(bundleName: string, windowId: number): Promise<number> {
+    DockRdbManager.getInstance().deleteWindowGroup(bundleName, windowId);
+    return ErrorCode.OK;
   }
 
   /**

@@ -31,6 +31,15 @@ export class DockMenuCategory {
   public categoryType: DockMenuCategoryType = DockMenuCategoryType.USER;
   public createTime: number = 0;
   public taskList: DockMenuTaskInfo[] = [];
+  /**
+   * 分组图标，base64，落库用
+   */
+  public categoryIcon?: string = '';
+
+  /**
+   * 分组图标，上层使用
+   */
+  public categoryIconImg?: image.PixelMap;
 }
 
 export class QuickTaskInfo implements rpc.Parcelable {
