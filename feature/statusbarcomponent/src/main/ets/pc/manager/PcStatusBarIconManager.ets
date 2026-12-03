@@ -127,6 +127,16 @@ export class PcStatusBarIconManager {
           this.updateHoverTips(slot, info.data.instanceKey, info.data.hoverTips);
         }
         break;
+      case StatusBarConnectEvent.UPDATE_STATUSBAR_MENU_ITEM:
+        if (info.data?.statusBarMenuItem) {
+          this.updateStatusBarMenuItem(slot, info.data.instanceKey, info.data.statusBarMenuItem);
+        }
+        break;
+      case StatusBarConnectEvent.UPDATE_STATUSBAR_SUB_MENU_ITEM:
+        if (info.data?.statusBarSubMenuItem) {
+          this.updateStatusBarSubMenuItem(slot, info.data.instanceKey, info.data.statusBarSubMenuItem);
+        }
+        break;
       default:
         break;
     }
@@ -426,6 +436,73 @@ export class PcStatusBarIconManager {
       instanceKey: instanceKey,
     };
     this.changeAccessMenu(statusBarMenu);
+  }
+
+  /**
+   * 注意：以下方法由外部接口调用，不可随意更改
+   *
+   * 按 menuCode 更新右键菜单中的单个菜单项
+   * @param tokenId
+   * @param instanceKey
+   * @param menuItem 菜单项更新信息
+   */
+  public updateStatusBarMenuItem(tokenId: number, instanceKey: string,
+    menuItem: statusBar.StatusBarMenuItem): void {
+    let pluginAccessInfo = this.tokenIdAccessPluginMap.getData(tokenId, instanceKey);
+    let menuInfo = pluginAccessInfo?.menuInfo;
+    if (!pluginAccessInfo || !menuInfo) {
+      log.showError(`updateStatusBarMenuItem invalid data, menuCode: ${menuItem?.menuCode}`);
+      return;
+    }
+    for (let i = 0; i < menuInfo.length; i++) {
+      let group = menuInfo[i];
+      for (let j = 0; j < group.length; j++) {
+        if (group[j]?.menuCode === menuItem.menuCode) {
+          // 直接对数据赋值，防止被转换为键值对
+          group[j] = menuItem;
+          this.updateStatusBarMenu(tokenId, instanceKey, menuInfo);
+          log.showInfo(`updateStatusBarMenuItem success, menuCode: ${menuItem.menuCode}`);
+          return;
+        }
+      }
+    }
+    log.showError(`updateStatusBarMenuItem menuCode not found: ${menuItem.menuCode}`);
+  }
+
+  /**
+   * 注意：以下方法由外部接口调用，不可随意更改
+   *
+   * 按 menuCode 更新右键菜单中的单个子菜单项
+   * @param tokenId
+   * @param instanceKey
+   * @param subMenuItem 子菜单项更新信息
+   */
+  public updateStatusBarSubMenuItem(tokenId: number, instanceKey: string,
+    subMenuItem: statusBar.StatusBarSubMenuItem): void {
+    let pluginAccessInfo = this.tokenIdAccessPluginMap.getData(tokenId, instanceKey);
+    let menuInfo = pluginAccessInfo?.menuInfo;
+    if (!pluginAccessInfo || !menuInfo) {
+      log.showError(`updateStatusBarSubMenuItem invalid data, menuCode: ${subMenuItem?.menuCode}`);
+      return;
+    }
+    for (let i = 0; i < menuInfo.length; i++) {
+      let group = menuInfo[i];
+      for (let j = 0; j < group.length; j++) {
+        let subMenuItems = group[j]?.subMenu;
+        if (!subMenuItems) {
+          continue;
+        }
+        let index = subMenuItems.findIndex((item: statusBar.StatusBarSubMenuItem) =>
+          item?.menuCode === subMenuItem.menuCode);
+        if (index !== -1) {
+          subMenuItems[index] = subMenuItem;
+          this.updateStatusBarMenu(tokenId, instanceKey, menuInfo);
+          log.showInfo(`updateStatusBarSubMenuItem success, menuCode: ${subMenuItem.menuCode}`);
+          return;
+        }
+      }
+    }
+    log.showError(`updateStatusBarSubMenuItem menuCode not found: ${subMenuItem.menuCode}`);
   }
 
   /**

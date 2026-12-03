@@ -708,6 +708,10 @@ export class PluginEventManager extends PluginNotifyBase {
       log.showDebug('resolveHoverEvent --zpan-- ');
       return;
     }
+    // 通知应用侧状态栏图标 hover 状态变化
+    if (property.isPluginTypeAccess()) {
+      AppClientNotifier.getInstance().notifyClientIconHover(event.slot, event.isHovered ?? false);
+    }
     if (property?.pluginInfo?.pluginParseInfo?.clickInfo?.clickType === PluginClickType.TYPE_CUSTOM &&
       !REMOTE_PLUGIN_ARRAY.includes(property.getSlot())) {
       return;

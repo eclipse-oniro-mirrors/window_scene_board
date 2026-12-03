@@ -117,6 +117,12 @@ import {
 } from '@ohos/launchercommon/src/main/ets/launchericon/interface/AppIconTouchEventIface';
 import { AppIconDragEventIface } from '@ohos/launchercommon/src/main/ets/launchericon/interface/AppIconDragEventIface';
 import { PcDockAppIconImageModel } from '../model/PcDockAppIconImageModel';
+import {
+  DockIconOverrideInfo,
+  DockIconOverrideListener,
+  DockIconOverrideManager,
+  DockProgressState
+} from '../model/DockIconOverrideModel';
 import IconInfo from '@ohos/frameworkwrapper/src/main/ets/resourcemanager/IconInfo';
 import {
   AppIconLongPressGestureEventIface
@@ -138,6 +144,8 @@ PersistentStorage.persistProp<boolean>('isDockRecycleBinEmpty', true);
 
 const APP_ICON_PRE = 'SmartDock_AppIcon';
 const SPLIT_STR = '_';
+// 快捷栏进度条高度（vp），位置与图标下方的运行点点保持一致
+const PROGRESS_BAR_HEIGHT = 4;
 
 @Component
 export default struct AppItem {
@@ -254,6 +262,15 @@ export default struct AppItem {
   @State isGestureMenuShow: boolean = false;
   private isLongGesture: boolean = false;
   @State appIconId: string = '';
+  // 进度条快照：由 DockIconOverrideManager 的通知同步到 @State，作为进度条重绘的依据
+  @State dockProgressVisible: boolean = false;
+  @State dockProgressPercent: number = 0;
+  @State dockProgressColor: string = '#0A59F7';
+  private readonly dockIconOverrideListener: DockIconOverrideListener = (bundleName: string): void => {
+    if (bundleName === this.appInfo?.bundleName) {
+      this.applyIconOverride();
+    }
+  };
 
   //Dock栏图标Y轴位移与Dock栏顶端的距离
   private iconTranslateAdd = 8;
@@ -885,10 +902,74 @@ export default struct AppItem {
       log.showInfo(`updateIcon image: ${!image}`);
       if (!CheckEmptyUtils.isEmpty(image)) {
         iconData.image = image as string | PixelMap;
+        this.applyIconOverride();
         return;
       }
     }
-    return await this.iconImageModel.updateIcon(itemInfo, iconData, this.iconSize);
+    await this.iconImageModel.updateIcon(itemInfo, iconData, this.iconSize);
+    this.applyIconOverride();
+  }
+
+  private getIconOverride(): DockIconOverrideInfo | undefined {
+    return DockIconOverrideManager.getInstance().getOverride(this.appInfo?.bundleName ?? '');
+  }
+
+  /**
+   * 应用应用侧下发的图标覆盖（融合图标/分层图标）与进度信息。
+   * 未下发图标时保留应用原始图标，仅进度条单独渲染。
+   */
+  private applyIconOverride(): void {
+    const override: DockIconOverrideInfo | undefined = this.getIconOverride();
+    if (override?.combineIcon) {
+      this.iconData.isDynamicIcon = false;
+      this.iconData.isLayeredIcons = false;
+      this.iconData.image = override.combineIcon;
+      log.showInfo(`applyIconOverride combine icon, bundleName: ${override.bundleName}`);
+    } else if (override?.foregroundIcon && override.backgroundIcon) {
+      this.iconData.isDynamicIcon = false;
+      this.iconData.isLayeredIcons = true;
+      this.iconData.foregroundImagePixel = override.foregroundIcon;
+      this.iconData.backgroundImagePixel = override.backgroundIcon;
+      log.showInfo(`applyIconOverride layered icon, bundleName: ${override.bundleName}`);
+    }
+    this.syncProgressState();
+  }
+
+  private isProgressVisible(): boolean {
+    const override: DockIconOverrideInfo | undefined = this.getIconOverride();
+    return !!override && override.progressState !== DockProgressState.NO_PROGRESS;
+  }
+
+  private getProgressPercent(): number {
+    const override: DockIconOverrideInfo | undefined = this.getIconOverride();
+    if (!override || override.total <= 0) {
+      return 0;
+    }
+    const percent: number = Math.floor(override.completed * 100 / override.total);
+    return Math.min(Math.max(percent, 0), 100);
+  }
+
+  private getProgressColor(): string {
+    const override: DockIconOverrideInfo | undefined = this.getIconOverride();
+    switch (override?.progressState) {
+      case DockProgressState.PAUSED:
+        return '#FF7D00';
+      case DockProgressState.ERROR:
+        return '#E84026';
+      default:
+        return '#0A59F7';
+    }
+  }
+
+  /**
+   * 单例中的进度信息是可变对象，直接读取不会建立 UI 依赖；
+   * 这里同步为 @State，保证 completed/progressState 变化时进度条能重绘。
+   */
+  private syncProgressState(): void {
+    const visible: boolean = this.isProgressVisible();
+    this.dockProgressVisible = visible;
+    this.dockProgressPercent = visible ? this.getProgressPercent() : 0;
+    this.dockProgressColor = this.getProgressColor();
   }
 
   private initAppIconEvent() {
@@ -1231,33 +1312,64 @@ export default struct AppItem {
   }
 
   @Builder defaultBuilder() {
-    AppIconCommonView({
-      iconBadgeVm: this.iconBadgeVm,
-      item: this.appInfo,
-      appIconConfig: this.appIconConfig,
-      iconSize: this.iconSize,
-      iconRadius: this.getDockIconRadius(),
-      iconEvent: this.appIconCommonEvent,
-      iconData: this.iconData,
-      iconContainerModifier: this.appIconContainerModifier,
-    })
+    Stack() {
+      AppIconCommonView({
+        iconBadgeVm: this.iconBadgeVm,
+        item: this.appInfo,
+        appIconConfig: this.appIconConfig,
+        iconSize: this.iconSize,
+        iconRadius: this.getDockIconRadius(),
+        iconEvent: this.appIconCommonEvent,
+        iconData: this.iconData,
+        iconContainerModifier: this.appIconContainerModifier,
+      })
+    }
+    .width(PcSmartDockStyleManager.getStyle(this.screenProp).mListItemWidth)
+    .height(PcSmartDockStyleManager.getStyle(this.screenProp).mListItemWidth)
+    .alignContent(Alignment.Bottom)
 
-    RunningTask({
-      appInfo: this.appInfo,
-      ratio: this.ratio,
-      shadowStyle: {
-        radius: SmartDockConstants.RUNNING_SHADOW_RADIUS,
-        color: SmartDockConstants.RUNNING_SHADOW_COLOR,
-        offsetY: SmartDockConstants.RUNNING_SHADOW_OFFSETY
-      },
-      currColorMode: this.currColorMode
-    })
-      .height(this.getBottomBinaryHeight())
-      .padding({ top: StyleConstants.DEFAULT_6 * this.ratio})
-      .visibility(this.isShowRunTaskIcon() ? Visibility.Visible : Visibility.Hidden)
-      .transition(TransitionEffect.opacity(0).animation({
-        duration: 100,
-      }))
+    // 图标下方指示位：无进度时显示运行点点，有进度时进度条覆盖在同一位置
+    Stack({ alignContent: Alignment.Top }) {
+      RunningTask({
+        appInfo: this.appInfo,
+        ratio: this.ratio,
+        shadowStyle: {
+          radius: SmartDockConstants.RUNNING_SHADOW_RADIUS,
+          color: SmartDockConstants.RUNNING_SHADOW_COLOR,
+          offsetY: SmartDockConstants.RUNNING_SHADOW_OFFSETY
+        },
+        currColorMode: this.currColorMode
+      })
+        .height(this.getBottomBinaryHeight())
+        .padding({ top: StyleConstants.DEFAULT_6 * this.ratio})
+        .visibility(this.isShowRunTaskIcon() && !this.dockProgressVisible ?
+          Visibility.Visible : Visibility.Hidden)
+        .transition(TransitionEffect.opacity(0).animation({
+          duration: 100,
+        }))
+
+      this.progressBarBuilder()
+    }
+    .width(PcSmartDockStyleManager.getStyle(this.screenProp).mListItemWidth)
+    .height(this.getBottomBinaryHeight())
+  }
+
+  // 快捷栏应用图标进度条，位置与运行点点一致；无进度时隐藏
+  @Builder progressBarBuilder() {
+    Stack({ alignContent: Alignment.Start }) {
+      Row()
+        .width(`${this.dockProgressPercent}%`)
+        .height('100%')
+        .backgroundColor(this.dockProgressColor)
+        .borderRadius(2 * this.ratio)
+    }
+    .width(this.iconSize)
+    .height(PROGRESS_BAR_HEIGHT * this.ratio)
+    .backgroundColor('#33000000')
+    .borderRadius(2 * this.ratio)
+    .margin({ top: StyleConstants.DEFAULT_6 * this.ratio })
+    .visibility(this.dockProgressVisible ? Visibility.Visible : Visibility.Hidden)
+    .hitTestBehavior(HitTestMode.None)
   }
 
   private getAppIconByInfo(appInfo: DockItemInfo) {
@@ -1343,6 +1455,8 @@ export default struct AppItem {
       SuggestMenuModel.getInstance();
     }
     this.updateListItemWidth();
+    DockIconOverrideManager.getInstance().registerListener(this.dockIconOverrideListener);
+    this.syncProgressState();
     this.eventListener();
     this.registerWpsEvent();
 
@@ -1489,6 +1603,7 @@ export default struct AppItem {
   }
 
   aboutToDisappear(): void {
+    DockIconOverrideManager.getInstance().unregisterListener(this.dockIconOverrideListener);
     localEventManager.unregisterEventListener(this.updateIconDragListener)
     localEventManager.unregisterEventListener(this.dockItemChangeListener);
     localEventManager.unregisterEventListener(this.dockItemHoverListener);

@@ -32,7 +32,15 @@ export enum ErrorCode {
   CATEGORY_LIMIT = 1020210001,
   CATEGORY_NAME_DUPLICATE = 1020210002,
   CATEGORY_NOT_FOUND = 1020210003,
-  QUICK_TASK_NOT_FOUND = 1020210004
+  QUICK_TASK_NOT_FOUND = 1020210004,
+  // 分组接口（Desktop Extension Kit）专用错误码
+  GROUP_ALREADY_EXISTS = 1020210005,
+  GROUP_NOT_FOUND = 1020210006,
+  WINDOW_NOT_FOUND = 1020210007,
+  // 快捷栏图标/进度接口错误码，需与 kit 侧保持一致
+  INVALID_PARAMETER = 1020210009,
+  ICON_NOT_FOUND = 1020210010,
+  NO_PERMISSION = 201
 }
 
 const MAX_ICON_SIZE: number = 80;
@@ -92,6 +100,16 @@ export class DockMenuTaskUtils {
       task.taskIconImg = await DockMenuTaskUtils.adjustIcon(task.taskIconImg);
       task.taskIcon = await GraphicUtils.changePixelToBase64Child(task.taskIconImg);
     }
+  }
+
+  /**
+   * 分组图标转 base64 落库。分组图标是快捷栏上的代表图标，不做 80px 限幅，保持原图质量。
+   */
+  public static async updateCategoryIconBaseStr(category: DockMenuCategory): Promise<void> {
+    if (!category.categoryIconImg) {
+      return;
+    }
+    category.categoryIcon = await GraphicUtils.changePixelToBase64Child(category.categoryIconImg);
   }
 
   public static getParcelTask(task: DockMenuTaskInfo): QuickTask {
