@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Copyright (c) 2023-2024 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -27,7 +27,7 @@ import { RectInfo } from '@ohos/basicutils';
 import { SplitType, OneStepSplitType, SCBConstants, RotationConstants,
   DividerStyleConstants,
   CommonConstants} from '@ohos/commonconstants';
-import { CommonUtils, CompanionIconInfo } from '@ohos/basicutils';
+import { CheckEmptyUtils, CommonUtils, CompanionIconInfo } from '@ohos/basicutils';
 import { SCBDeviceScreenConfig } from '../../config/SCBDeviceScreenConfig';
 import { SCBPropertyChangeReason } from '../../screen/session/SCBScreenSessionManager';
 import {
@@ -3156,6 +3156,29 @@ export class SCBSceneContainerSession {
         return;
       }
     }
+    this.setCompanionIconInfo(sceneInfo, transitionController, 'initCompanionIconInfo');
+  }
+
+  /**
+   * Initialize companion icon information for app exit with the current exiting scene as the data source.
+   *
+   * @param { SCBSceneInfo } sceneInfo
+   * @param { SCBTransitionController } transitionController
+   */
+  public initExitCompanionIconInfo(sceneInfo: SCBSceneInfo,
+    transitionController: SCBTransitionController): void {
+    if (sceneInfo === undefined || sceneInfo === null) {
+      log.showError(`initExitCompanionIconInfo ${sceneInfo},sceneInfo is null`);
+    }
+    if (transitionController === undefined || transitionController === null) {
+      log.showError(`initExitCompanionIconInfo ${sceneInfo?.bundleName},${sceneInfo?.abilityName} ` +
+        'without transitionController');
+    }
+    this.setCompanionIconInfo(sceneInfo, transitionController, 'initExitCompanionIconInfo');
+  }
+
+  private setCompanionIconInfo(sceneInfo: SCBSceneInfo, transitionController: SCBTransitionController,
+    caller: string): void {
     this.companionIconInfo = {
       bundleName: sceneInfo?.bundleName,
       abilityName: sceneInfo?.abilityName,
@@ -3169,15 +3192,18 @@ export class SCBSceneContainerSession {
       appIndex: sceneInfo?.appIndex ?? 0,
       shortcutId: transitionController?.appData?.shortcutId,
       isSameLocation: false,
-      smallFolderId: undefined
+      smallFolderId: undefined,
     };
     let iconAnimCount = SCBTransitionManager.getInstance().getTransitionCount(this.containerId.toString());
     this.sessionData.transitionAnimationCount = iconAnimCount;
-    log.showInfo(`initCompanionIconInfo transitionAnimationCount:${this.sessionData.transitionAnimationCount}, iconAnimCount:${iconAnimCount}`);
+    log.showInfo(`${caller} transitionAnimationCount:${this.sessionData.transitionAnimationCount}, ` +
+      `iconAnimCount:${iconAnimCount}`);
     this.transitionController = transitionController;
 
-    log.showWarn('initCompanionIconInfo companionIconInfo: %{public}s, %{public}s, %{public}s, iconId: %{public}s; persistentId: %{public}d',
-      this.companionIconInfo.bundleName, this.companionIconInfo.abilityName, this.companionIconInfo.moduleName, this.companionIconInfo.iconId,
+    log.showWarn(`${caller} companionIconInfo: %{public}s, %{public}s, %{public}s, ` +
+      'iconId: %{public}s; persistentId: %{public}d',
+      this.companionIconInfo.bundleName, this.companionIconInfo.abilityName,
+      this.companionIconInfo.moduleName, this.companionIconInfo.iconId,
       sceneInfo?.persistentId);
   }
 
@@ -3512,6 +3538,7 @@ export class SCBSceneContainerSession {
    */
   public requestSceneBackground(isDelegator?: boolean, isToDeskTop?: boolean, isSaveSnapshot?: boolean,
     isPersist: boolean = true, backgroundReason: BackgroundReason = BackgroundReason.DEFAULT): void {
+    this.expandOneStepToFullSilent('requestSceneBackground');
     this.notifyInteractiveStateChange(false);
     WinLog.showWarn(WinLogDomain.WMS_LIFE, 'requestSceneBackground, name: ' + this.getName() +
       ' isToDeskTop:' + isToDeskTop + ' isDelegator:' + isDelegator + ' isSaveSnapshot:' + isSaveSnapshot);
@@ -3826,6 +3853,9 @@ export class SCBSceneContainerSession {
       `delete: ${isDeletePersistentMap} needClearData: ${needClearData} isSaveSnapshot: ${isSaveSnapshot} ` +
       `isForceClean: ${isForceClean}`);
     this._isActive = false;
+    if (this.isSplit && isDeletePersistentMap) {
+      this.sessionData.pendingRemove = true;
+    }
     if (needClearData) {
       this.clearContainerSessionData();
     }
@@ -3912,9 +3942,8 @@ export class SCBSceneContainerSession {
     this.needRenderScale.centerY = '50%';
     this.width = new ScbNumber(this.screenProperty.width);
     this.height = new ScbNumber(this.screenProperty.height);
-    // this.needRenderBorderRadius.setBorderRadiusWithDfx(DeviceHelper.getDeviceRadius(SCBScreenSessionManager.getInstance()
-    //   .isFoldablePhoneExpandStatus()), TAG, 'init', extra);
-    this.needRenderBorderRadius.setBorderRadiusWithDfx(SCBConstants.DEFAULT_WINDOWS_RADIUS_0, TAG, 'init', extra);
+    this.needRenderBorderRadius.setBorderRadiusWithDfx(DeviceHelper.getDeviceRadius(SCBScreenSessionManager.getInstance()
+      .isFoldablePhoneExpandStatus()), TAG, 'init', extra);
     if (needClearShowInRecent) {
       this.needRenderShowInRecent.setShowInRecentWithDfx(false, TAG, 'init', extra);
     }
@@ -4183,10 +4212,19 @@ export class SCBSceneContainerSession {
         this.startCard(iconRectInfo, isTransitionOut);
         return;
       }
+      // 分屏组合桌面图标为正方形，强制 startApp 方形 morph，避免横屏整窗 startCard 与已存方向不一致跳动
       let isAdaptiveIcon = IconResourceManager.getInstance().isAdaptiveIcon(this.companionIconInfo);
       log.showWarn(`onTransitionActiveToRect, bundleName:${this.companionIconInfo?.bundleName}, ` +
         `isAdaptive:${isAdaptiveIcon}`);
       if (!isAdaptiveIcon) {
+        const iconWidth: number = iconRectInfo.width ?? (iconRectInfo.right - iconRectInfo.left);
+        const iconHeight: number = iconRectInfo.height ?? (iconRectInfo.bottom - iconRectInfo.top);
+        const iconRadius: number = iconRectInfo.radius ?? this.companionIconInfo.iconRadius ?? 0;
+        // 圆形桌面图标走 startApp，避免 startCard 从窗口圆角过渡时先方形再变圆
+        if (iconRadius > 0 && iconWidth > 0 && Math.abs(iconWidth - iconHeight) < 1) {
+          this.startApp(iconRectInfo, isTransitionOut);
+          return;
+        }
         this.startCard(iconRectInfo, isTransitionOut);
         return;
       }
@@ -4400,14 +4438,22 @@ export class SCBSceneContainerSession {
   private startApp(iconRectInfo: RectInfo, isTransitionOut: boolean): void {
     let shortPxSize = Math.min(this.screenProperty.width, this.screenProperty.height);
     let shortWidth = px2vp(shortPxSize);
-    this.needRenderClip.setClipHeight(shortPxSize);
-    let width = this.needRenderClip.clipHeight.copy();
-    this.needRenderClip.setClipWidth(width);
+    if (isTransitionOut) {
+      // 原地改 clip，让竖屏整窗裁成方图标时能插值，避免替换 ScbNumber 造成一帧跳变
+      this.needRenderClip.clipHeight.setNumber(shortPxSize);
+      this.needRenderClip.clipWidth.setNumber(shortPxSize);
+    } else {
+      this.needRenderClip.setClipHeight(shortPxSize);
+      let width = this.needRenderClip.clipHeight.copy();
+      this.needRenderClip.setClipWidth(width);
+    }
     let newRectInfo = this.covertWithRotation(iconRectInfo, isTransitionOut);
     let iconSize = iconRectInfo.right - iconRectInfo.left;
     this.needRenderScale.setScaleXWithDfx(iconSize / shortWidth, TAG, 'startApp', this.getName());
     this.needRenderScale.setScaleYWithDfx(iconSize / shortWidth, TAG, 'startApp', this.getName());
-    let radius = (iconRectInfo.radius ?? this.companionIconInfo?.iconRadius) / (iconSize / shortWidth);
+    // 使用目标图标的视觉圆角，并换算到全屏 Companion 图标缩放前的圆角。
+    const visualRadius: number = iconRectInfo.radius ?? this.companionIconInfo?.iconRadius ?? 0;
+    const radius: number = visualRadius / (iconSize / shortWidth);
     this.needRenderBorderRadius.setBorderRadiusWithDfx(radius, TAG, 'startApp', this.getName());
     this.needRenderTranslate.setTranslateXWithDfx(newRectInfo.left + (iconSize - shortWidth) / HALF, TAG, 'startApp', this.getName());
     // 2: width divider
@@ -4453,15 +4499,13 @@ export class SCBSceneContainerSession {
     quickAccessMenuTopOffset: number, isXKey: boolean = false): void {
     this.needRenderTranslateIcon.translateIconX = 0;
     this.needRenderTranslateIcon.translateIconY = 0;
-    // let borderRadius: number = DeviceHelper.getDeviceRadius(SCBScreenSessionManager.getInstance()
-    //   .isFoldablePhoneExpandStatus());
-    // if (isXKey) {
-    //   borderRadius = vp2px(quickAccessMenuWidth / 2);
-    // }
-    // this.needRenderBorderRadius.setBorderRadiusWithDfx(borderRadius, TAG, 'startOtherForQuickAccessMenu',
-    //   this.getName());
-    this.needRenderBorderRadius.setBorderRadiusWithDfx(SCBConstants.DEFAULT_WINDOWS_RADIUS_0, TAG,
-      'startOtherForQuickAccessMenu', this.getName());
+    let borderRadius: number = DeviceHelper.getDeviceRadius(SCBScreenSessionManager.getInstance()
+      .isFoldablePhoneExpandStatus());
+    if (isXKey) {
+      borderRadius = vp2px(quickAccessMenuWidth / 2);
+    }
+    this.needRenderBorderRadius.setBorderRadiusWithDfx(borderRadius, TAG, 'startOtherForQuickAccessMenu',
+      this.getName());
     let sourceHeight = quickAccessMenuHeight;
 
     if (!this.isVertical(this.screenProperty.rotation) && !isXKey) {
@@ -4561,21 +4605,15 @@ export class SCBSceneContainerSession {
    * Start other
    */
   public startOther(): void {
-    // this.needRenderScale.setScaleXWithDfx(DEFAULT_SCALE, TAG, 'startOther', this.getName());
-    // this.needRenderScale.setScaleYWithDfx(DEFAULT_SCALE, TAG, 'startOther', this.getName());
-    this.needRenderScale.setScaleXWithDfx(1, TAG, 'startOther', this.getName());
-    this.needRenderScale.setScaleYWithDfx(1, TAG, 'startOther', this.getName());
-    // this.needRenderTranslate.setTranslateXWithDfx(0, TAG, 'startOther', this.getName());
-    // this.needRenderTranslate.setTranslateYWithDfx(-px2vp(this.screenProperty.height * WINDOW_SCALE), TAG, 'startOther', this.getName());
+    this.needRenderScale.setScaleXWithDfx(DEFAULT_SCALE, TAG, 'startOther', this.getName());
+    this.needRenderScale.setScaleYWithDfx(DEFAULT_SCALE, TAG, 'startOther', this.getName());
     this.needRenderTranslate.setTranslateXWithDfx(0, TAG, 'startOther', this.getName());
-    this.needRenderTranslate.setTranslateYWithDfx(0, TAG, 'startOther', this.getName());
+    this.needRenderTranslate.setTranslateYWithDfx(-px2vp(this.screenProperty.height * WINDOW_SCALE), TAG, 'startOther', this.getName());
     this.needRenderTranslateIcon.translateIconX = 0;
     this.needRenderTranslateIcon.translateIconY = 0;
     this.needRenderClip.setClipHeight(this.screenProperty.height);
-    // this.needRenderBorderRadius.setBorderRadiusWithDfx(DeviceHelper.getDeviceRadius(SCBScreenSessionManager.getInstance()
-    //   .isFoldablePhoneExpandStatus()), TAG, 'startOther', this.getName());
-    this.needRenderBorderRadius.setBorderRadiusWithDfx(SCBConstants.DEFAULT_WINDOWS_RADIUS_0, TAG, 'startOther',
-      this.getName());
+    this.needRenderBorderRadius.setBorderRadiusWithDfx(DeviceHelper.getDeviceRadius(SCBScreenSessionManager.getInstance()
+      .isFoldablePhoneExpandStatus()), TAG, 'startOther', this.getName());
   }
 
   public onTransitionInactiveForSplit(): void {
@@ -4598,10 +4636,8 @@ export class SCBSceneContainerSession {
     this.cardScale = 1.0;
     this.needRenderClip.setClipHeight(this.screenProperty.height);
     this.needRenderClip.setClipWidth(this.screenProperty.width);
-    // this.needRenderBorderRadius.setBorderRadiusWithDfx(DeviceHelper.getDeviceRadius(SCBScreenSessionManager.getInstance()
-    //   .isFoldablePhoneExpandStatus()), TAG, 'onTransitionInactive', this.getName());
-    this.needRenderBorderRadius.setBorderRadiusWithDfx(SCBConstants.DEFAULT_WINDOWS_RADIUS_0, TAG, 'onTransitionInactive',
-      this.getName());
+    this.needRenderBorderRadius.setBorderRadiusWithDfx(DeviceHelper.getDeviceRadius(SCBScreenSessionManager.getInstance()
+      .isFoldablePhoneExpandStatus()), TAG, 'onTransitionInactive', this.getName());
     this.needRenderTranslate.setTranslateXWithDfx(0, TAG, 'onTransitionInactive', this.getName());
     this.needRenderTranslate.setTranslateYWithDfx(0, TAG, 'onTransitionInactive', this.getName());
     this.needRenderTranslateIcon.translateIconX = 0;
@@ -4621,6 +4657,40 @@ export class SCBSceneContainerSession {
     this.iconAlpha = 0;
     this.needRenderAlpha.setNeedRenderAlphaWithDfx(1.0, TAG, reason, this.getName());
     this.needRenderBorderRadius.setBorderRadiusWithDfx(deviceRadius, TAG, reason, this.getName());
+  }
+
+  /**
+   * 清除退出落位 startApp morph 残留（scale/translate/clip/pos），供落位动画未结束时热启动复用。
+   * 比 init() 更窄：不改 showInRecent 等业务字段；会 clearTransitionCount 避免 onFinish 二次 init。
+   */
+  public resetExitMorphRenderState(reason: string): void {
+    const name: string = this.getName();
+    log.showInfo(`resetExitMorphRenderState reason:${reason} containerId:${this.containerId} ` +
+      `isDisappearing:${this.isDisappearing} transitionCount:${this.getTransitionCount()}`);
+    this.isDisappearing = false;
+    this.clearTransitionCount(false);
+    this.cardScale = 1.0;
+    this.iconAlpha = 0;
+    this.badgeAlpha = 0;
+    this.needRenderScale.setScaleXWithDfx(1.0, TAG, reason, name);
+    this.needRenderScale.setScaleYWithDfx(1.0, TAG, reason, name);
+    this.needRenderScale.centerX = '50%';
+    this.needRenderScale.centerY = '50%';
+    this.needRenderTranslate.setTranslateXWithDfx(0, TAG, reason, name);
+    this.needRenderTranslate.setTranslateYWithDfx(0, TAG, reason, name);
+    this.needRenderPos.setPosXWithDfx(0, TAG, reason, name);
+    this.needRenderPos.setPosYWithDfx(0, TAG, reason, name);
+    this.needRenderClip.setClipHeight(this.screenProperty.height);
+    this.needRenderClip.setClipWidth(this.screenProperty.width);
+    this.needRenderBorderRadius.setBorderRadiusWithDfx(DeviceHelper.getDeviceRadius(
+      SCBScreenSessionManager.getInstance().isFoldablePhoneExpandStatus()), TAG, reason, name);
+    this.needRenderTranslateIcon.translateIconX = 0;
+    this.needRenderTranslateIcon.translateIconY = 0;
+    this.needRenderAlpha.setNeedRenderAlphaWithDfx(1.0, TAG, reason, name);
+    this.needRenderVisibility.setVisibilityWithDfx(true, TAG, reason, name);
+    this.width = new ScbNumber(this.screenProperty.width);
+    this.height = new ScbNumber(this.screenProperty.height);
+    this.onTransitionInactiveForSplit();
   }
 
   /**
@@ -5285,9 +5355,9 @@ export class SCBSceneContainerSession {
       switch (reason) {
         case SCBPropertyChangeReason.FOLD_LANDSCAPE_START:
         case SCBPropertyChangeReason.FOLD_SCREEN_ROTATION: {
-          // Pad需要根据横竖屏状态决定是上下分屏还是左右分屏
-          const uiType = SCBWindowSceneConfig.getInstance().windowSceneConfig?.uiType;
-          if (uiType === SCBConstants.UITYPE_PAD) {
+          // Phone/Pad需要根据横竖屏状态决定是上下分屏还是左右分屏
+          const isPad = DeviceHelper.isPad();
+          if (isPad) {
             const isVertical = (screenProperty.width < screenProperty.height);
             this.dividerParam.setIsVertical(isVertical);
           }
@@ -5297,8 +5367,7 @@ export class SCBSceneContainerSession {
             this.dividerParam.needCutOut = true;
             this.dividerParam.setSplitStyle(isVertical ? SplitStyle.UP_AND_DOWN_POS : SplitStyle.LEFT_AND_RIGHT_POS);
           }
-          let splitRatio = (uiType === SCBConstants.UITYPE_PAD) ? this.splitParam.getSplitRatioCacheForPad() :
-          this.splitParam.getGModeSplitRatioCache();
+          const splitRatio = isPad ? this.getCurrentSplitRatio() : 1 / 2;
           this.dividerParam.updateDividerParamWithRatio(screenProperty, splitRatio);
           break;
         }
@@ -5421,7 +5490,8 @@ export class SCBSceneContainerSession {
       isVertical = this.isVertical(screenSession.scbScreenProperty.rotation);
     }
     this.dividerParam.setIsVertical(isVertical);
-    this.dividerParam.updateDividerParamWithRatio(screenProperty, this.splitParam.getGModeSplitRatioCache());
+    const splitRatio = DeviceHelper.isPad() ? this.getCurrentSplitRatio() : 1 / 2;
+    this.dividerParam.updateDividerParamWithRatio(screenProperty, splitRatio);
   }
 
   public setOrientationExecutionResultMap(promiseId: number, isNotify: boolean, result: OrientationExecutionResult): void {
@@ -5471,6 +5541,19 @@ export class SCBSceneContainerSession {
   }
 
   /**
+   * 获取桌面当前横竖屏方向，作为小窗方向的唯一决策源。
+   * 桌面方向即屏幕方向，故以实时屏幕旋转推导；不使用容器缓存的 screenProperty，
+   * 也不使用应用自身的 requestOrientation。
+   *
+   * @returns { SCBSceneOrientation } 仅返回 VERTICAL 或 HORIZONTAL
+   */
+  public getDesktopOrientation(): SCBSceneOrientation {
+    const screenRotation = SCBScreenSessionManager.getInstance()
+      .getScreenRotation(this.screenProperty.screenId);
+    return this.isVertical(screenRotation) ? SCBSceneOrientation.VERTICAL : SCBSceneOrientation.HORIZONTAL;
+  }
+
+  /**
    * Get container request orientation
    *
    * @returns { SCBSceneOrientation }
@@ -5478,6 +5561,13 @@ export class SCBSceneContainerSession {
   public getContainerRequestOrientation(persistentId: number = 0, promiseId: number = 0): SCBSceneOrientation {
     if (!this.primarySession && !this.secondarySession) {
       return SCBSceneOrientation.UNSPECIFIED;
+    }
+    // mini float rotate policy: 小窗方向与桌面当前横竖屏保持一致。
+    // 不再写死竖屏：PAD 大桌面可为横屏，此时小窗必须同为横屏，
+    // 否则窗口方向与画布不一致，出现“横屏桌面里的竖屏小窗”。
+    if (this.isFloat) {
+      this.setOrientationExecutionResultMap(promiseId, true, OrientationExecutionResult.ORIENTATION_IGNORED);
+      return this.getDesktopOrientation();
     }
     // midScene G-state rotate policy
     if (this.isMidScene && SCBTriFoldManager.getInstance().isCurGState()) {
@@ -6401,6 +6491,27 @@ export class SCBSceneContainerSession {
   }
 
   /**
+   * Silently expand one-step split to fullscreen before going background.
+   * Idempotent: no-op when not in one-step. Avoids foreground panel/UI side effects.
+   *
+   * @param caller caller name for log
+   */
+  public expandOneStepToFullSilent(caller: string): void {
+    if (!this.isOneStepSplit() || !this.primarySession) {
+      return;
+    }
+    log.showInfo(`[SCBSplit] expandOneStepToFullSilent from ${caller}, container: ${this.getName()}`);
+    this.splitParam.oneStepBreakFlag = false;
+    this.splitParam.setLifeCycle(SplitLifeCycle.EXIT_ONESTEP_TO_FUSCREEN);
+    this.primarySession.sceneInfo.updateWindowModeAndSync(SCBSceneMode.FULLSCREEN);
+    this.primarySession.updateCurRectForMultiWindowToFull(this.screenProperty);
+    this.initAll();
+    this.isSplit = false;
+    this.changeState(SCBSceneContainerState.FULL_SCREEN);
+    this.splitParam.setLifeCycle(SplitLifeCycle.UNDEFINED);
+  }
+
+  /**
    * whether is split view
    *
    * @returns { Boolean }
@@ -6615,6 +6726,50 @@ export class SCBSceneContainerSession {
     this.primarySession?.updateRect(primRect.left, primRect.top, primRect.width, primRect.height, changeReason);
     this.secondarySession?.updateRect(secRect.left, secRect.top, secRect.width, secRect.height, changeReason);
     this.updateSubSessionRectForSplit(screenProperty, primaryRect, secondaryRect, changeReason);
+  }
+
+  /**
+   * 分屏互换落位：交换 windowMode，同步 dividerParam 布局，更新 session rect 及子 session
+   *
+   * @param screenProperty 屏幕属性
+   * @returns 是否落位成功
+   */
+  public finishSplitSessionSwap(screenProperty: SCBScreenProperty): boolean {
+    if (!this.isSplit || !this.primarySession || !this.secondarySession) {
+      log.showError('finishSplitSessionSwap: invalid split container');
+      return false;
+    }
+    const primarySession: SCBSceneSession = this.primarySession;
+    const secondarySession: SCBSceneSession = this.secondarySession;
+
+    if (primarySession.sceneInfo.windowMode === SCBSceneMode.PRIMARY) {
+      primarySession.sceneInfo.updateWindowModeAndSync(SCBSceneMode.SECONDARY);
+      secondarySession.sceneInfo.updateWindowModeAndSync(SCBSceneMode.PRIMARY);
+    } else if (primarySession.sceneInfo.windowMode === SCBSceneMode.SECONDARY) {
+      primarySession.sceneInfo.updateWindowModeAndSync(SCBSceneMode.PRIMARY);
+      secondarySession.sceneInfo.updateWindowModeAndSync(SCBSceneMode.SECONDARY);
+    } else {
+      log.showError(`finishSplitSessionSwap: wrong windowMode ${primarySession.sceneInfo.windowMode}`);
+      return false;
+    }
+
+    this.dividerParam.isSplitPrimaryMode = primarySession.sceneInfo.windowMode === SCBSceneMode.PRIMARY;
+    this.dividerParam.splitOrderIsNotReverse = this.dividerParam.isSplitPrimaryMode;
+    this.dividerParam.dragExchangeCount++;
+    this.dividerParam.syncSizePctFromSceneParam();
+    this.dividerParam.updateSplitStackPosition(screenProperty);
+    this.dividerParam.updateDividerPosition();
+    this.dividerParam.setBorderRadius();
+    this.dividerParam.clearDynamicVariable();
+    const primaryRectBefore: SCBSessionRect = primarySession.currRect.copy();
+    const secondaryRectBefore: SCBSessionRect = secondarySession.currRect.copy();
+    this.updateSessionRectForSplit(screenProperty, false,
+      sceneSessionManager.SessionSizeChangeReason.UNDEFINED);
+    this.updateSubSessionRectForSplit(screenProperty, primaryRectBefore, secondaryRectBefore,
+      sceneSessionManager.SessionSizeChangeReason.UNDEFINED);
+    log.showInfo(`finishSplitSessionSwap: primary ${primarySession.currRect.printPx()}, ` +
+      `secondary ${secondarySession.currRect.printPx()}`);
+    return true;
   }
 
   private updateRectForSplit(screenProperty: SCBScreenProperty,
@@ -7038,6 +7193,21 @@ export class SCBSceneContainerSession {
   }
 
   /**
+   * Get the current ratio of primary and secondary split scenes for rotation.
+   */
+  private getCurrentSplitRatio(): number {
+    const primaryScenePct = this.dividerParam.primSizePct;
+    const secondaryScenePct = this.dividerParam.secSizePct;
+    const totalScenePct = primaryScenePct + secondaryScenePct;
+    const ratio = primaryScenePct / totalScenePct;
+    if (!(primaryScenePct >= 0) || !(secondaryScenePct >= 0) || !(totalScenePct > 0) ||
+      !(ratio > 0) || !(ratio < 1)) {
+      return 1 / 2;
+    }
+    return ratio;
+  }
+
+  /**
    * change split view layout in fold
    *
    * @param { SCBScreenProperty } screenProperty
@@ -7047,10 +7217,13 @@ export class SCBSceneContainerSession {
       return;
     }
     let originStyle = this.dividerParam.getIsVertical();
+    const isPad = DeviceHelper.isPad();
     let newStyle = this.isVertical(screenProperty.rotation);
     this.dividerParam.setIsVertical(newStyle);
-    log.showInfo(`[SCBSplit] rotate split in fold, style change ori: ${originStyle} target: ${newStyle}`);
-    this.dividerParam.updateDividerParamWithRatio(screenProperty);
+    let ratio = this.getCurrentSplitRatio();
+    log.showInfo(`[SCBSplit] rotate split in fold, style change ori: ${originStyle} target: ${newStyle} ratio ${ratio}`);
+    const splitRatio = isPad ? ratio : 1 / 2;
+    this.dividerParam.updateDividerParamWithRatio(screenProperty, splitRatio);
   }
 
   /**

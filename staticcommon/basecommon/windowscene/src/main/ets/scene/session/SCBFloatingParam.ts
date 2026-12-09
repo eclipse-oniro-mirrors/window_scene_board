@@ -227,6 +227,15 @@ export class SCBFloatingParam {
 
   @Track isMinimized: boolean = false;
 
+  /** 边栏点击恢复动画进行中，禁止拖动避免与 animateTo 冲突 */
+  @Track isEdgeBarRestoring: boolean = false;
+
+  /** 贴边缩入方向：0 无，1 左，2 右 */
+  @Track edgeDockSide: number = 0;
+
+  /** 贴边边栏屏幕 Y（vp） */
+  @Track edgeBarPosY: number = 0;
+
   @Track isSkipFocusShadow: boolean = false;
 
   @Track private userAction: UserAction = UserAction.NONE;

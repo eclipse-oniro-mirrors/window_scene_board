@@ -29,11 +29,12 @@ import {
 import { DeviceHelper, } from '@ohos/frameworkwrapper';
 import { RecentDelete } from './RecentDelete';
 import { SCBOuterScenePanelManager } from '../../../scenemanager/SCBOuterScenePanelManager';
-// import { RecentLockIconModel } from './RecentLockIconModel';
+import { RecentLockIconModel } from './RecentLockIconModel';
 import { RecentTitleViewModel } from '../../viewmodel/RecentTitleViewModel';
 import { launcherVisualEffectMgr } from '@ohos/launchercommon/src/main/ets/manager/LauncherVisualEffectManager';
 import { recentRuntimeInstance } from './RecentRuntimeModel';
 import { SceneBoardStateManager, CoreEventType } from '@ohos/frameworkwrapper/Index';
+import { SCBFloatManager } from '../../../scenemanager/multiwindow/SCBFloatManager';
 
 const TAG = 'RecentClearAll';
 const log: LogHelper = LogHelper.getLogHelper(LogDomain.HOME, TAG);
@@ -86,6 +87,24 @@ export class RecentClearAll {
    * @param { SCBSceneContainerSession } container
    * @returns { void }
    */
+  private isUndockedFloatInRecent(container: SCBSceneContainerSession): boolean {
+    return !!container?.isFloat && !!container.needRenderShowInRecent.showInRecent &&
+      !container.floatingParam?.isMinimized;
+  }
+
+  /** 销毁前先摘掉多任务白卡片壳，避免窗口已死但卡片仍显示纯白底 */
+  private stripMiniFloatRecentCardShell(container: SCBSceneContainerSession): void {
+    if (!this.isUndockedFloatInRecent(container)) {
+      return;
+    }
+    container.needRenderShowInRecent.setShowInRecentWithDfx(false, TAG, 'stripMiniFloatRecentCardShell');
+    SCBFloatManager.getInstance().clearFloatRecentCardLayout(container, true);
+    const idx = recentRuntimeInstance.notRemovingSessionList.findIndexByContainerId(container.containerId);
+    if (idx >= 0) {
+      recentRuntimeInstance.notRemovingSessionList.splice(idx, 1);
+    }
+  }
+
   public resetParamUnclearableContainer(container: SCBSceneContainerSession): void {
     let nameForDfx = container.getName();
     container.requestBackground();
@@ -108,15 +127,24 @@ export class RecentClearAll {
     for (let container of offScreenContainers) {
       // 不可删除卡片 不删除也不销毁
       if (!this.recentDelete.isUnclearAbleWhenClearAll(container)) {
+        this.stripMiniFloatRecentCardShell(container);
         container.requestDestruction(true, false, true, true, true);
         // 屏幕外的 可删除卡片 只清理悬浮窗，全屏的卡片的清理在 外屏 其他的逻辑中
         if (container.isFloat) {
           this.panelManager.removeFloatContainerSession(container);
         }
       } else {
-        // 屏幕外的 不可删除的 卡片 下树的操作
-        this.resetParamUnclearableContainer(container);
-        this.resetIsKillParam(container);
+        const isLockedFloat = SCBFloatManager.getInstance().isFloatingSession(container) &&
+          SCBFloatManager.getInstance().isLockedInRecent(container);
+        if (isLockedFloat) {
+          SCBFloatManager.getInstance().completeFloatToFullscreenBackground(container);
+          continue;
+        }
+        if (!this.isUndockedFloatInRecent(container)) {
+          // 屏幕外的 不可删除的 卡片 下树的操作（小窗需走 Panel 侧 restore，此处仅跳过隐藏）
+          this.resetParamUnclearableContainer(container);
+          this.resetIsKillParam(container);
+        }
       }
     }
   }
@@ -146,6 +174,7 @@ export class RecentClearAll {
     for (let container of offScreenContainers) {
       // 不可删除和PC侧的prepareSessions的卡片 不删除也不销毁
       if (!this.recentDelete.isUnclearAbleWhenClearAll(container)) {
+        this.stripMiniFloatRecentCardShell(container);
         container.requestDestruction(true, false, true, true, true);
         if (container.isFloat) {
           this.panelManager.removeFloatContainerSession(container);
@@ -153,9 +182,13 @@ export class RecentClearAll {
           this.panelManager.removeSceneContainerSession(container);
         }
       } else {
+        const isLockedFloat = SCBFloatManager.getInstance().isFloatingSession(container) &&
+          SCBFloatManager.getInstance().isLockedInRecent(container);
         recentClearAllCallback.initFloatingWhenClearAll(container);
-        this.resetParamUnclearableContainer(container);
-        this.resetIsKillParam(container);
+        if (!isLockedFloat && !this.isUndockedFloatInRecent(container)) {
+          this.resetParamUnclearableContainer(container);
+          this.resetIsKillParam(container);
+        }
       }
     }
     log.info(`recentClearAll ${this.panelManager.getSceneContainerSessionList()
@@ -170,40 +203,35 @@ export class RecentClearAll {
    */
   public delayTimeForBlurAnimation(isContainerLocked: boolean,
     inScreenContainer: SCBSceneContainerSessionArray): number {
-    // if (isContainerLocked) {
-    //   return launcherVisualEffectMgr.isRecentBlurEffectDisabled() ? 550 : 450;
-    // }
-    // let delayTime = 0;
-    // for (let container of inScreenContainer) {
-    //   if (this.recentDelete.isUnclearAbleWhenClearAll(container)) {
-    //     delayTime = launcherVisualEffectMgr.isRecentBlurEffectDisabled() ? 400 : 350;
-    //     break;
-    //   }
-    // }
-    // return delayTime;
-    return 0;
+    if (isContainerLocked) {
+      return launcherVisualEffectMgr.isRecentBlurEffectDisabled() ? 550 : 450;
+    }
+    let delayTime = 0;
+    for (let container of inScreenContainer) {
+      if (this.recentDelete.isUnclearAbleWhenClearAll(container)) {
+        delayTime = launcherVisualEffectMgr.isRecentBlurEffectDisabled() ? 400 : 350;
+        break;
+      }
+    }
+    return delayTime;
   }
 
   /**
    * 加锁卡片标题消失
    *
    * @param { SCBSceneContainerSession } sceneContainerSession - 做动效的卡片
-   * // @param { UIContext } context - 设备类型.
-   * // @param { boolean } isDelayUnClearableAnimate - 是否有加锁的卡片.
+   * @param { UIContext } context - 设备类型.
+   * @param { boolean } isDelayUnClearableAnimate - 是否有加锁的卡片.
    */
-  // public titleDisappearAnimationForUnClearable(sceneContainerSession: SCBSceneContainerSession,
-  //   context: UIContext | undefined,
-  //   isDelayUnClearableAnimate: boolean): void {
-  //   if (sceneContainerSession.isAppLockedForbidDelete) {
-  //     RecentLockIconModel.lockIconPosChangeAnimate(sceneContainerSession, context);
-  //     RecentLockIconModel.lockIconZoomInAnimate(sceneContainerSession);
-  //     RecentLockIconModel.lockIconZoomOutAnimate(sceneContainerSession);
-  //   }
-  //   RecentTitleViewModel.playTitleDisAppearAnimation(sceneContainerSession, isDelayUnClearableAnimate);
-  // }
-  public titleDisappearAnimationForUnClearable(sceneContainerSession: SCBSceneContainerSession): void {
-    sceneContainerSession.needRenderTitleViewAlpha.setTitleViewAlpha(0);
-    sceneContainerSession.needRenderShowRecentTitle.setShowRecentTitle(false);
+  public titleDisappearAnimationForUnClearable(sceneContainerSession: SCBSceneContainerSession,
+    context: UIContext | undefined,
+    isDelayUnClearableAnimate: boolean): void {
+    if (sceneContainerSession.isAppLockedForbidDelete) {
+      RecentLockIconModel.lockIconPosChangeAnimate(sceneContainerSession, context);
+      RecentLockIconModel.lockIconZoomInAnimate(sceneContainerSession);
+      RecentLockIconModel.lockIconZoomOutAnimate(sceneContainerSession);
+    }
+    RecentTitleViewModel.playTitleDisAppearAnimation(sceneContainerSession, isDelayUnClearableAnimate);
   }
 
   /**
@@ -212,6 +240,14 @@ export class RecentClearAll {
    * @param { SCBSceneContainerSession } sceneContainerSession - 做动效的卡片
    */
   public containerDestructionForClearAll(sceneContainerSession: SCBSceneContainerSession): void {
+    if (this.isUndockedFloatInRecent(sceneContainerSession)) {
+      sceneContainerSession.needRenderShowInRecent.setShowInRecentWithDfx(false, TAG, 'containerDestructionForClearAll');
+      SCBFloatManager.getInstance().clearFloatRecentCardLayout(sceneContainerSession, true);
+      const idx = recentRuntimeInstance.notRemovingSessionList.findIndexByContainerId(sceneContainerSession.containerId);
+      if (idx >= 0) {
+        recentRuntimeInstance.notRemovingSessionList.splice(idx, 1);
+      }
+    }
     // pendingRemove表示销毁卡片中，如果此时启动可以把值置为false，打断销毁
     sceneContainerSession.sessionData.pendingRemove = true;
     // isDisappearing保证动效正常，保证卡片在树上，可以做动效

@@ -41,7 +41,7 @@ import { BackgroundBlurView } from './BackgroundBlurView';
 import { SCBSceneContainer } from './SCBSceneContainer';
 import bundleManager from '@ohos.bundle.bundleManager';
 import sceneSessionManager from '@ohos.sceneSessionManager';
-// import apsManager from '@ohos.graphic.apsManager';
+// import apsManager from '@hms.graphic.apsManager';
 import curves from '@ohos.curves';
 import { image } from '@kit.ImageKit';
 import { RecentEmptyView } from '../recent/RecentEmptyView';
@@ -167,8 +167,7 @@ import {
   NavigationType,
   CommonResult,
   SCBRotationConfig,
-  SplitStyle,
-  OrientationExecutionResult
+  SplitStyle
 } from '@ohos/windowscene';
 import { MemoryManager } from '@ohos/frameworkcommon';
 import {
@@ -221,6 +220,13 @@ import {
   QuickSwitchFollowingFromAppCallback
 } from '../recent/scenepanel/apppanel/AppCallbacks';
 import { RecentClickReason } from '../recent/scenepanel/ScenePanelStates';
+import { GestureHelper, gestureHelperInstance } from '../recent/scenepanel/common/GestureHelper';
+import { SCBOneStepViewModel } from './multiwindow/SCBOneStepViewModel';
+import { SCBOneStepView } from './multiwindow/SCBOneStepView';
+import { SCBFloatDropToFullView } from './multiwindow/SCBFloatDropToFullView';
+import { SCBFloatDropToDeleteView } from './multiwindow/SCBFloatDropToDeleteView';
+import { SCBFloatManager } from './multiwindow/SCBFloatManager';
+import { SCBSplitManager } from './multiwindow/SCBSplitManager';
 import { RecentRotationUtil } from '../recent/common/RecentRotationUtil';
 import { AnimateExArgsType, animateExBreak } from '@ohos/windowscene/Index';
 import {
@@ -231,8 +237,8 @@ import {
   RecentClearAllCallback
 } from '../recent/scenepanel/recentpanel/RecentCallbacks';
 import { RecentStartScene } from '../recent/scenepanel/recentpanel/RecentStartScene';
-// import { RecentTitleViewModel } from '../recent/viewmodel/RecentTitleViewModel';
-// import { RecentLockIconModel } from '../recent/scenepanel/recentpanel/RecentLockIconModel';
+import { RecentTitleViewModel } from '../recent/viewmodel/RecentTitleViewModel';
+import { RecentLockIconModel } from '../recent/scenepanel/recentpanel/RecentLockIconModel';
 import {
   EmergencyHomeIdleCallback,
   HomeIdleCallback,
@@ -244,7 +250,7 @@ import {
   MultiWindowEventConstants
 } from '@ohos/commonconstants/src/main/ets/constants/SCBConstants';
 import { recentDisplayManager } from '@ohos/recents/src/main/ets/TsIndex';
-import { NaviBarChangeType } from '../naviBar/SCBNaviBarConstants';
+import { NaviBarChangeType } from '../NaviBar/SCBNaviBarConstants';
 import { QuitAppRectViewModel } from '@ohos/pagedesktop/src/main/ets/default/common/viewmodel/QuitAppRectViewModel';
 import { RecentAccessibilityUtils } from '../recent/scenepanel/recentpanel/RecentAccessibilityUtils';
 import lazy { ThreeFingerSwiperCallback, TouchBoardGestureManager } from '../touchboardgesture/TouchBoardGestureManager';
@@ -304,7 +310,7 @@ import { SCBMinimizeSceneOpts } from '@ohos/windowscene/src/main/ets/scene/Scene
 import { SCBSceneStartInterceptor, StartInterceptions } from '@ohos/windowscene/src/main/ets/scene/framework/missions/SCBSceneStartInterceptor';
 import lazy { SCBRecentPrepareManager } from './pcmode/SCBRecentPrepareManager';
 import lazy { singleDisplayPocketUtil } from './utils/SingleDisplayPocketUtil';
-import { FloatingNavigationManager } from '../naviBar/proxy/FloatingNavigationManager';
+import { FloatingNavigationManager } from '../NaviBar/proxy/FloatingNavigationManager';
 import transactionManager from '@ohos.transactionManager';
 import lazy {
   SCBSceneWindowAiSplitSwitchUtils,
@@ -393,6 +399,15 @@ export struct SCBScenePanel {
    * List for floating window display
    */
   @State floatingSessionList: SCBSceneContainerSessionArray = this.panelViewModel.getFloatingSessionList();
+  private pendingFloatBackFocusCallback?: Function;
+  private pendingFloatBackTimer?: number;
+  private pendingFloatBackPersistentId?: number;
+  /** 单次上滑手势内仅触发一次小窗归位 */
+  private floatGestureNormalizeTriggered: boolean = false;
+  /** 手势开始时是否已是默认位置小窗（仅此种情况松手回桌面才贴边） */
+  private floatWasDefaultMiniAtGestureStart: boolean = false;
+  /** 手势开始时是否已在桌面（仅桌面发起上滑才贴边，从应用/多任务等场景上滑不贴边） */
+  private floatGestureStartedOnHome: boolean = false;
 
   /*
    * MidScene
@@ -426,6 +441,10 @@ export struct SCBScenePanel {
   private isTouchableByNavBar: boolean = false;
   private oneStepSplitContainerID: number = -1;
   private oneStepSplitExitFlag: boolean = false;
+  @State oneStepViewModel: SCBOneStepViewModel = new SCBOneStepViewModel(
+    SCBOneStepViewModel.getDefaultSplitModel(),
+    SCBOneStepViewModel.getDefaultMidSceneModel(),
+    SCBOneStepViewModel.getDefaultFloatingModel());
   private recentScroll = this.panelViewModel.recentScroll;
   private recentGesture = this.panelViewModel.recentGesture;
   private recentDelete = new RecentDelete(this.panelMgr);
@@ -1086,6 +1105,9 @@ export struct SCBScenePanel {
     name: 'ZoomFollowingFromAppCallback',
     update: (gestureEvent: GestureEvent) => {
       this.zoomFollowing.updateAppZoomView(gestureEvent);
+      if (this.scenePanelState === ScenePanelState.FULLSCENE && !this.isForegroundOneStepSplit()) {
+        this.oneStepViewModel.consumeUpdateEvent(gestureEvent, gestureHelperInstance.curSpeed);
+      }
     },
     onEnter: () => {
       this.quickSwitchAnimations.breakQuickSwitchAnimations();
@@ -1093,6 +1115,12 @@ export struct SCBScenePanel {
       RecentGestureEventManager.getInstance()
         .deliverGestureEvent(RecentGestureEvent.ENTER_ZOOM_FOLLOWING, this.containerSessionList.getTopActiveSession());
       launcherVisualEffectMgr.hideLauncher();
+      let containerSession = this.containerSessionList.getTopActiveSession();
+      // one-step 前台禁用上滑一步热区；完整分屏可跟手但 canSupport* 关闭热区
+      if (containerSession && this.scenePanelState === ScenePanelState.FULLSCENE &&
+        !containerSession.isOneStepSplit()) {
+        this.oneStepViewModel.onOneStepStart(this.screenProperty, this.scenePanelState, containerSession);
+      }
       return true;
     },
     enterRecentFollowing: (gestureEvent: GestureEvent) => {
@@ -1118,9 +1146,22 @@ export struct SCBScenePanel {
       this.recentInnerState.onInit();
     },
     enterHomeIdleByOneStep: (offsetX: number, offsetY: number) => {
+      if (this.finishGestureAfterOneStepFloat()) {
+        return;
+      }
+      if (this.finishGestureAfterOneStepSplit()) {
+        return;
+      }
+      this.oneStepViewModel.onOneStepCancel();
       this.panelFsm.getRecentController().enterHomeIdleIfNeed(this.zoomFollowingFromAppCallback, offsetX, offsetY);
     },
     enterAppIdle: (offsetX: number, offsetY: number) => {
+      if (this.finishGestureAfterOneStepFloat()) {
+        return;
+      }
+      if (this.finishGestureAfterOneStepSplit()) {
+        return;
+      }
       let isEnterHomeIdle =
         this.panelFsm.getRecentController().enterHomeIdleIfNeed(this.zoomFollowingFromAppCallback, offsetX, offsetY);
       if (isEnterHomeIdle) {
@@ -1129,8 +1170,9 @@ export struct SCBScenePanel {
       RecentGestureEventManager.getInstance()
         .deliverGestureEvent(RecentGestureEvent.ENTER_APP_IDLE_FROM_ZOOM_FOLLOWING,
           this.containerSessionList.getTopActiveSession());
+      this.oneStepViewModel.onOneStepCancel();
       this.onEnterAppFullScreen();
-      homeLog.showInfo(`EVENT_NAVI_BAR_STATUS_CHANGE`);
+      homeLog.showInfo(`EVENT_AI_BAR_STATUS_CHANGE`);
       this.recentInnerState.onInit();
       localEventManager.sendLocalEvent(EventConstants.EVENT_NAVI_BAR_STATUS_CHANGE, NaviBarChangeType.SHOW_BAR);
     }
@@ -1187,6 +1229,9 @@ export struct SCBScenePanel {
       this.recentInnerState.onInit();
     },
     enterHomeIdleByOneStep: (offsetX: number, offsetY: number) => {
+      if (this.finishGestureAfterOneStepSplit()) {
+        return;
+      }
       this.panelFsm.getRecentController().enterHomeIdleIfNeed(this.recentFollowFromAppCallback, offsetX, offsetY);
     },
     enterAppIdle: (offsetX: number, offsetY: number) => {
@@ -1221,6 +1266,9 @@ export struct SCBScenePanel {
       this.recentInnerState.onInit();
     },
     enterHomeIdleByOneStep: (offsetX: number, offsetY: number) => {
+      if (this.finishGestureAfterOneStepSplit()) {
+        return;
+      }
       this.panelFsm.getRecentController().enterHomeIdleIfNeed(this.farAwayFollowingFromAppCallback, offsetX, offsetY);
     }
   };
@@ -1264,6 +1312,9 @@ export struct SCBScenePanel {
       this.panelViewModel.minimizeAllScene();
     },
     enterHomeIdleByOneStep: (offsetX: number, offsetY: number) => {
+      if (this.finishGestureAfterOneStepSplit()) {
+        return;
+      }
       quickSwitchRequestActiveAlarm.onAlarm();
       this.panelFsm.getRecentController().enterHomeIdleIfNeed(this.quickSwitchFollowingFromAppCallback, offsetX,
         offsetY);
@@ -1430,10 +1481,19 @@ export struct SCBScenePanel {
 
   // Input method display and collapse callback
   keyboardShowCallback = (keyboardSession: SCBKeyboardSession): void => {
+    const panelH = keyboardSession?.getKeyboardPanelRealRect()?.height?.getPx?.() ?? 0;
+    const showing = !!keyboardSession?.isKeyboardShowing() || panelH > 0;
+    SCBFloatManager.getInstance().avoidFloatingWindowsForKeyboard(showing);
+    SCBSplitManager.getInstance().avoidSplitForKeyboard(showing);
   }
 
   // Input method rect change callback
   keyboardRectChangeCallback = (): void => {
+    const keyboardSession = SCBKeyboardManager.getInstance().getKeyboardSession();
+    const panelH = keyboardSession?.getKeyboardPanelRealRect()?.height?.getPx?.() ?? 0;
+    const showing = !!keyboardSession?.isKeyboardShowing() || panelH > 0;
+    SCBFloatManager.getInstance().avoidFloatingWindowsForKeyboard(showing);
+    SCBSplitManager.getInstance().avoidSplitForKeyboard(showing);
   }
 
   // Desktop mode change callback
@@ -1562,6 +1622,22 @@ export struct SCBScenePanel {
       homeViewModel.onEnterHome(true);
     },
 
+    onSwipeUpAtHome: (): boolean => {
+      const floatSession = this.panelViewModel.getActiveUndockedFloatSession();
+      if (floatSession !== null) {
+        const floatMgr = SCBFloatManager.getInstance();
+        if (floatMgr.isDefaultMiniFloatState(floatSession)) {
+          SCBTransitionManager.getInstance().swipeUpBackHomeFromHome(RecentsStyleConstants.DESKTOP_SCALE_MAX);
+          return true;
+        }
+        if (this.tryNormalizeFloatOnSwipeUp()) {
+          SCBTransitionManager.getInstance().swipeUpBackHomeFromHome(RecentsStyleConstants.DESKTOP_SCALE_MAX);
+          return true;
+        }
+      }
+      return false;
+    },
+
     update: (offsetX: number, offsetY: number) => {
       homeViewModel.onHomeIdleUpdate(offsetY);
     }
@@ -1570,6 +1646,19 @@ export struct SCBScenePanel {
   private overViewFollowingFromHomeCallback: OverViewFollowingFromHomeCallback = {
     name: 'OverViewFollowingFromHomeCallback',
     update: (offsetX: number, offsetY: number): void => {
+      const floatSession = this.panelViewModel.getActiveUndockedFloatSession();
+      const floatMgr = SCBFloatManager.getInstance();
+      if (floatSession !== null && !floatMgr.isFloatExpandInProgress(floatSession) &&
+        floatMgr.needsNormalizeToDefaultMiniFloat(floatSession) && offsetY <= 0) {
+        this.tryNormalizeFloatOnSwipeUp();
+        if (this.floatGestureNormalizeTriggered) {
+          return;
+        }
+      }
+      // 浮窗归位已触发时，不再进入多任务跟手，避免跟手位移与归位动画冲突
+      if (this.floatGestureNormalizeTriggered) {
+        return;
+      }
       if (!this.isShowEmptyRecentView(offsetY)) {
         if (!this.panelViewModel.isRecentState()) {
           this.updateFollowingViewParams(false);
@@ -1581,7 +1670,11 @@ export struct SCBScenePanel {
     },
 
     enterHomeIdle: (): void => {
-      homeViewModel.onEnterHome(false);
+      if (this.floatGestureNormalizeTriggered) {
+        homeViewModel.onEnterHomeForFloatNormalize();
+      } else {
+        homeViewModel.onEnterHome(false);
+      }
       this.panelViewModel.updateScenePanelState(ScenePanelState.HOME, false);
       this.panelViewModel.showStatusBar(true);
     },
@@ -1591,7 +1684,7 @@ export struct SCBScenePanel {
         // 进入recentView之前必须调用一次update，防止状态不正确
         this.overViewFollowingFromHomeCallback.update(0, 0);
       }
-      if(!isFromNavigationCallback){
+      if (!isFromNavigationCallback) {
         this.onRecentInputCLoseKeyboard();
       }
       recentRuntimeInstance.navigationEndPos = [offsetX, offsetY];
@@ -1630,11 +1723,11 @@ export struct SCBScenePanel {
     }
   }
 
-  private outdoorIdleCallback: EmergencyHomeIdleCallback = {
+  private OutdoorIdleCallback: EmergencyHomeIdleCallback = {
     name: 'OutdoorIdleCallback',
     enterHomeIdle: (offsetX: number, offsetY: number) => {
       if (this.scenePanelState === ScenePanelState.HOME) {
-        homeLog.showInfo(`outdoorIdleCallback enterHome`);
+        homeLog.showInfo(`OutdoorIdleCallback enterHome`);
         homeViewModel.onEnterHome(true);
       }
       SCBSceneSessionManager.getInstance().updateSystemBarProperty();
@@ -2123,9 +2216,7 @@ export struct SCBScenePanel {
     }
   }
 
-  private onContainerRequestedOrientationChange = (persistentId: number, requestedOrientation: number,
-    needAnimation: boolean = true, promiseId: number = 0): void => {
-    WinLog.showInfo(WinLogDomain.WMS_ROTATION, 'persistentId: ' + persistentId + ' promiseId: ' + promiseId);
+  private onContainerRequestedOrientationChange = (persistentId: number, requestedOrientation: number, needAnimation: boolean = true): void => {
     let containerSession = this.panelViewModel.getSceneContainerSessionWithPersistentId(persistentId);
     if (!containerSession) {
       WinLog.showError(WinLogDomain.WMS_ROTATION, '[onContainerRequestedOrientationChange] cannot find container session, ' +
@@ -2151,7 +2242,7 @@ export struct SCBScenePanel {
       return;
     }
     const lastRequestLandscape = containerSession.isRequestLandscape;
-    let newRequestedOrientation = containerSession.getContainerRequestOrientation(persistentId, promiseId);
+    let newRequestedOrientation = containerSession.getContainerRequestOrientation();
     WinLog.showWarn(WinLogDomain.WMS_ROTATION, '[onContainerRequestedOrientationChange] Convert requested orientation from: ' +
       containerSession.requestOrientation + ' to: ' + newRequestedOrientation);
     containerSession.sessionData.requestOrientation = newRequestedOrientation;
@@ -2165,7 +2256,6 @@ export struct SCBScenePanel {
           `when is in foldeffect animation.`);
         const mattesRotateStrategy = MattesRotateStrategy.getInstance();
         mattesRotateStrategy.writeContainerOrientation(persistentId, actualRequestedOrientation);
-        containerSession.setOrientationExecutionResultMap(promiseId, true, OrientationExecutionResult.ORIENTATION_PENDING);
         return;
       }
     }
@@ -2173,30 +2263,34 @@ export struct SCBScenePanel {
     if (containerSession.isOneStepSplit()) {
       WinLog.showWarn(WinLogDomain.WMS_ROTATION, `[onContainerRequestedOrientationChange] cannot rotate
         when is in one step split state.`);
-      containerSession.setOrientationExecutionResultMap(promiseId, true, OrientationExecutionResult.ORIENTATION_IGNORED);
       return;
     }
     if (containerSession.isFloat) {
-      WinLog.showWarn(WinLogDomain.WMS_ROTATION, `[onContainerRequestedOrientationChange] cannot rotate when in float state.`);
-      containerSession.setOrientationExecutionResultMap(promiseId, true, OrientationExecutionResult.ORIENTATION_IGNORED);
-      return;
+      // 小窗方向与桌面保持一致：只放行与桌面当前横竖屏同向的请求，其余方向忽略
+      const desktopOrientation = containerSession.getDesktopOrientation();
+      const isRequestVertical = newRequestedOrientation === SCBSceneOrientation.VERTICAL ||
+        newRequestedOrientation === SCBSceneOrientation.REVERSE_VERTICAL;
+      const isDesktopVertical = desktopOrientation === SCBSceneOrientation.VERTICAL;
+      if (isRequestVertical !== isDesktopVertical) {
+        WinLog.showWarn(WinLogDomain.WMS_ROTATION,
+          `[onContainerRequestedOrientationChange] cannot rotate when in float state, desktop: ${desktopOrientation}` +
+          `, requested: ${newRequestedOrientation}`);
+        return;
+      }
     }
     if (this.sysSceneSession.isTouchable) {
       containerSession.setPendingPageRotation(pendingPageRotationRequest, 'onContainerRequestedOrientationChangeRecent');
       WinLog.showWarn(WinLogDomain.WMS_ROTATION, `[onContainerRequestedOrientationChange] cannot rotate when in recent state.`);
-      containerSession.setOrientationExecutionResultMap(promiseId, true, OrientationExecutionResult.ORIENTATION_IGNORED);
       return;
     }
     if (SCBWindowRotateController.getInstance().isLandscapeStartNotSync()) {
       containerSession.setPendingPageRotation(pendingPageRotationRequest, 'onContainerRequestedOrientationChangeLandscapeStart');
       WinLog.showWarn(WinLogDomain.WMS_ROTATION, `[onContainerRequestedOrientationChange] cannot rotate ` +
         `when is in landscapeStart state.`);
-      containerSession.setOrientationExecutionResultMap(promiseId, true, OrientationExecutionResult.ORIENTATION_PENDING);
       return;
     }
     let screenSession = SCBScreenSessionManager.getInstance().getScreenSession(this.screenProperty.screenId);
     if (this.isFixedRotation(screenSession)) {
-      containerSession.setOrientationExecutionResultMap(promiseId, true, OrientationExecutionResult.ORIENTATION_IGNORED);
       return;
     }
     if (containerSession.isActive && !isScreenLocked) {
@@ -2206,20 +2300,16 @@ export struct SCBScenePanel {
           this.rotationAnimCnt > 10 || this.screenRotationAnimCnt > 10) {
           WinLog.showWarn(WinLogDomain.WMS_ROTATION, '[onContainerRequestedOrientationChange] animCnt reaches the max limits, ' +
             'rotationAnimCnt: ' + this.rotationAnimCnt + ' screenRotationAnimCnt: ' + this.screenRotationAnimCnt);
-          containerSession.setOrientationExecutionResultMap(promiseId, true, OrientationExecutionResult.ORIENTATION_IGNORED);
           return;
         }
-        containerSession.orientationExecutionResult = OrientationExecutionResult.ORIENTATION_APPLIED;
         this.panelViewModel.startSceneWithRotationIfNeed(containerSession, needAnimation, false, fromUser,
           isPageRotationRequest);
-        containerSession.setOrientationExecutionResultMap(promiseId, true, containerSession.orientationExecutionResult);
       } else {
         containerSession.setPendingPageRotation(pendingPageRotationRequest, 'onContainerRequestedOrientationChangeStartAnimating');
       }
     } else {
       containerSession.setPendingPageRotation(pendingPageRotationRequest, 'onContainerRequestedOrientationChangeInactive');
       // no need to rotation if no active session
-      containerSession.setOrientationExecutionResultMap(promiseId, true, OrientationExecutionResult.ORIENTATION_IGNORED);
       WinLog.showInfo(WinLogDomain.WMS_ROTATION, '[onContainerRequestedOrientationChange] no animation name: ' +
       containerSession.primarySession?.sceneInfo.bundleName +
         ' isActive: ' + containerSession.isActive + ' from: ' + containerSession.requestOrientation + ' to: ' +
@@ -2383,6 +2473,9 @@ export struct SCBScenePanel {
   private isShowEmptyRecentView(offsetY: number): boolean {
     let listLen = this.recentEnter.getSessionListLength();
     if (listLen === 0) {
+      if (this.panelViewModel.getUndockedFloatSessionsForRecent().length > 0) {
+        return false;
+      }
       this.panelViewModel.handleEmptyRecentView();
       this.recentEnter.updateScaleDesktop(offsetY);
       return true;
@@ -2486,6 +2579,10 @@ export struct SCBScenePanel {
     if (!containerSession) {
       homeLog.showInfo(`updateCurRectForFloat2Full containerSession is empty`);
       return;
+    }
+    const primarySession = containerSession.primarySession as SCBSceneSession;
+    if (primarySession) {
+      primarySession.updateCurRectForMultiWindowToFull(containerSession.screenProperty);
     }
   }
 
@@ -2751,37 +2848,35 @@ export struct SCBScenePanel {
     this.panelMgr.addSceneContainerSession(sceneContainerSession);
     this.panelMgr.raiseSceneToTop(sceneContainerSession);
     let animationNum = sceneContainerSession.getTransitionCount();
-    // animateTo({
-    //   duration: 0,
-    //   curve: Curve.Linear,
-    //   onFinish: () => {
-    sceneContainerSession.onTransitionInactive();
-    this.panelMgr.onBlurTransitionActive(1.0, 'SCBScenePanel > sceneContainerZoomInAA');
-    if (animationNum == sceneContainerSession.getTransitionCount()) {
-      if (CommonUtils.equals(sceneContainerSession?.needRenderScale.scaleX, 1.0)) {
-        sceneContainerSession.needRenderBorderRadius.setBorderRadiusWithDfx(CommonConstants.DEFAULT_WINDOWS_RADIUS_0,
-          TAG, 'sceneContainerZoomInAA', sceneContainerSession.getName());
-      }
-      sceneContainerSession.clearTransitionCount();
-      AnimateToScheduleUtils.raiseAppStartToCPUPriority(1);
-    }
-    //   },
-    // }, () => {
-    //   sceneContainerSession.onTransitionInactive();
-    //   this.panelMgr.onBlurTransitionActive(1.0, 'SCBScenePanel > sceneContainerZoomInAA');
-    // })
+    animateTo({
+      duration: 0,
+      curve: Curve.Linear,
+      onFinish: () => {
+        if (animationNum == sceneContainerSession.getTransitionCount()) {
+          if (CommonUtils.equals(sceneContainerSession?.needRenderScale.scaleX, 1.0)) {
+            sceneContainerSession.needRenderBorderRadius.setBorderRadiusWithDfx(CommonConstants.DEFAULT_WINDOWS_RADIUS_0,
+              TAG, 'sceneContainerZoomInAA', sceneContainerSession.getName());
+          }
+          sceneContainerSession.clearTransitionCount();
+          AnimateToScheduleUtils.raiseAppStartToCPUPriority(1);
+        }
+      },
+    }, () => {
+      sceneContainerSession.onTransitionInactive();
+      this.panelMgr.onBlurTransitionActive(1.0, 'SCBScenePanel > sceneContainerZoomInAA');
+    })
     // 模糊
     this.panelMgr.disableBlurComponent('sceneContainerZoomInAA');
     sceneContainerSession.needRenderAlpha.setNeedRenderAlphaWithDfx(0.0, TAG, 'sceneContainerZoomInAA',
       sceneContainerSession.getName());
     IntelligentCache.getInstance().doAnimOpen();
-    // animateTo({
-    //   duration: 350,
-    //   curve: curves.cubicBezierCurve(0.2, 0, 0.2, 1)
-    // }, () => {
-    sceneContainerSession.needRenderAlpha.setNeedRenderAlphaWithDfx(1.0, TAG, 'sceneContainerZoomInAA',
-      sceneContainerSession.getName());
-    // })
+    animateTo({
+      duration: 350,
+      curve: curves.cubicBezierCurve(0.2, 0, 0.2, 1)
+    }, () => {
+      sceneContainerSession.needRenderAlpha.setNeedRenderAlphaWithDfx(1.0, TAG, 'sceneContainerZoomInAA',
+        sceneContainerSession.getName());
+    })
   }
 
   private onStartSceneFromVirtual = (sceneInfo: SCBSceneInfo, fromInfo?: SCBSceneInfo): void => {
@@ -2982,6 +3077,19 @@ export struct SCBScenePanel {
     this.panelViewModel.resetWindowEffect(currContainerSession);
   }
 
+  private onOneStepSplitExit = (containerId?: number): void => {
+    if (containerId === undefined) {
+      homeLog.showError('onOneStepSplitExit containerId is undefined');
+      return;
+    }
+    const containerSession = this.containerSessionList.findByContainerId(containerId);
+    if (!containerSession) {
+      homeLog.showError(`onOneStepSplitExit cannot find containerSession:${containerId}`);
+      return;
+    }
+    this.panelViewModel.oneStepSplitExit(containerSession, true);
+  }
+
   private onSessionException = (persistentId?: number, containerId?: number, needRemoveSession?: boolean,
     shouldBackToCaller?: boolean, extraInfo?: ExecuteCallbackExtraInfo): void => {
     // recover transparent background when session exception
@@ -3034,7 +3142,9 @@ export struct SCBScenePanel {
     homeLog.showInfo(`[SCBMain] onBackgroundScene with persistentId:${persistentId} containerId:${containerId} isDelegator:${isDelegator}`);
     let containerSession = this.panelViewModel.getContainerSessionByPersistentIdOrContainerId(persistentId, containerId);
     if (containerSession) {
-      if (isDelegator) {
+      if (SCBFloatManager.getInstance().isFloatingSession(containerSession)) {
+        SCBFloatManager.getInstance().completeFloatToFullscreenBackground(containerSession, isDelegator);
+      } else if (isDelegator) {
         containerSession.requestBackground(isDelegator);
       } else {
         containerSession.requestBackground();
@@ -3168,6 +3278,10 @@ export struct SCBScenePanel {
       homeLog.showWarn("No scene container session onEnterSplitView");
       return;
     }
+    AppStorage.setOrCreate<boolean>(SCBConstants.FLOAT_EDGE_BAR_VISIBLE_KEY, false);
+    SCBSceneSessionManager.getInstance().minimizeAllFloatingScene(this.screenProperty.screenId);
+    // 按当前旋转初始化上下/左右待分屏（横屏主窗在左）
+    this.initDefaultSplit(sceneContainerSession);
     // disable window hook when one setp split
     if (sceneContainerSession?.primarySession?.sceneInfo &&
       sceneContainerSession?.primarySession?.sceneInfo?.additionalCallers?.length !== 0) {
@@ -3220,6 +3334,15 @@ export struct SCBScenePanel {
       return;
     }
     winLog.showInfo(`[SCBFloat] oneStepEnterFloat, container: ${containerSession.getName()}`);
+    // Align with onEnterOneStepSplitScene: hide IME before entering mini-float.
+    if (this.keyboardSession?.isKeyboardShowing()) {
+      animateToImmediately({ duration: 0 }, () => {
+        this.keyboardSession.translatePosY = this.keyboardSession.getKeyboardPanelTranslateY();
+      });
+      SCBKeyboardManager.getInstance().requestHideKeyboard(containerSession.primarySession);
+    }
+    this.exitRecentBeforeEnterOneStepIfNeeded();
+    this.recentEnter.breakEnterRecentAnimations('oneStepEnterFloat');
     this.recentInnerState.onInit();
     this.viewParam.initAll();
     this.containerSessionList.forEach(container => {
@@ -3228,10 +3351,104 @@ export struct SCBScenePanel {
       }
       container.needRenderVisibility.setVisibilityWithDfx(false, TAG, 'oneStepEnterFloat', container.getName());
     });
-    this.panelViewModel.exitSceneWithRotationRecover(containerSession,
-      SCBContainerRotationReason.LANDSCAPE_ONE_STEP_FLOAT_SCENE);
-    this.updateScenePanelStateAfterOneStep(ScenePanelState.HOME);
+    this.panelViewModel.startMiniFloatFromOneStep(containerSession,
+      this.oneStepViewModel.consumePendingMiniFloatLayout(),
+      this.oneStepViewModel.consumePendingFollowHandSnapshot());
+    this.oneStepViewModel.fadeOutForMiniFloatEntry();
+    SCBTransitionManager.getInstance().runGlobalInactiveCallback();
     launcherVisualEffectMgr.exitBlurWithLauncherOpAnim();
+  }
+
+  /**
+   * 一步小窗已在松手时创建，跳过后续回桌面/回全屏手势收尾，避免 minimizeAllScene 清掉小窗。
+   */
+  private finishGestureAfterOneStepFloat(): boolean {
+    if (!this.oneStepViewModel.consumeOneStepFloatHandled()) {
+      return false;
+    }
+    this.panelFsm.setCurrentStateToHome();
+    if (!this.oneStepViewModel.isMiniFloatBgFading) {
+      this.oneStepViewModel.resetOneStepState();
+    }
+    return true;
+  }
+
+  /**
+   * 一步待分屏已在松手时进入，跳过后续 home 收尾，避免 minimizeAllScene / cancel 打断待分屏。
+   */
+  private finishGestureAfterOneStepSplit(): boolean {
+    if (!this.oneStepViewModel.consumeOneStepSplitHandled()) {
+      return false;
+    }
+    this.oneStepViewModel.resetOneStepState();
+    return true;
+  }
+
+  /** 底部导航上滑跟手：存在浮窗时归位默认小窗（每手势一次；多任务稳定态才跳过） */
+  private handleFloatNormalizeOnNavGestureUpdate(event: GestureEvent): void {
+    if (this.recentInnerState.isInRecentView()) {
+      return;
+    }
+    if (event.offsetY > 0 || Math.abs(event.offsetY) < Math.abs(event.offsetX)) {
+      return;
+    }
+    this.tryNormalizeFloatOnSwipeUp();
+  }
+
+  /** 上滑松手兜底：跟手阶段未触发归位时再尝试一次 */
+  private tryNormalizeFloatOnSwipeUpAtEnd(event: GestureEvent): void {
+    if (this.recentInnerState.isInRecentView()) {
+      return;
+    }
+    if (!GestureHelper.isUpForward(event)) {
+      return;
+    }
+    this.tryNormalizeFloatOnSwipeUp();
+  }
+
+  /** 上滑过程中：非默认小窗/悬浮窗 → 归位默认小窗（每手势一次） */
+  private tryNormalizeFloatOnSwipeUp(): boolean {
+    if (this.floatGestureNormalizeTriggered) {
+      return false;
+    }
+    const floatSession = this.panelViewModel.getActiveUndockedFloatSession();
+    if (floatSession === null) {
+      return false;
+    }
+    if (SCBFloatManager.getInstance().isFloatExpandInProgress(floatSession)) {
+      return false;
+    }
+    const handled = SCBFloatManager.getInstance().normalizeToDefaultMiniFloatOnSwipeUp(floatSession);
+    if (handled) {
+      this.floatGestureNormalizeTriggered = true;
+    }
+    return handled;
+  }
+
+  /** 回桌面松手：手势开始时已在桌面且已是默认小窗 → 贴边（须在 FSM 收尾之后、且仍为 HOME 态） */
+  private tryDockDefaultMiniFloatOnReturnHome(): boolean {
+    if (!this.floatGestureStartedOnHome || !this.floatWasDefaultMiniAtGestureStart ||
+      this.floatGestureNormalizeTriggered) {
+      return false;
+    }
+    if (this.scenePanelState !== ScenePanelState.HOME) {
+      return false;
+    }
+    const floatSession = this.panelViewModel.getActiveUndockedFloatSession();
+    if (floatSession === null) {
+      return false;
+    }
+    return SCBFloatManager.getInstance().tryDockDefaultMiniFloatOnReturnHome(floatSession);
+  }
+
+  private captureFloatDefaultMiniStateAtGestureStart(): void {
+    this.floatWasDefaultMiniAtGestureStart = false;
+    this.floatGestureStartedOnHome = this.scenePanelState === ScenePanelState.HOME;
+    const floatSession = this.panelViewModel.getActiveUndockedFloatSession();
+    if (floatSession !== null &&
+      SCBFloatManager.getInstance().isDefaultMiniFloatState(floatSession)) {
+      this.floatWasDefaultMiniAtGestureStart = true;
+    }
   }
 
   /**
@@ -3333,6 +3550,7 @@ export struct SCBScenePanel {
           SCBSceneSessionManager.getInstance().setVmaCacheStatus(false, 'onEnterOneStepSplitScene');
           let expandStatus = SCBScreenSessionManager.getInstance().isFoldablePhoneExpandStatus();
           SCBDesktopCacheManager.getInstance().setDesktopCacheWithDfx(false, 'onEnterOneStepSplitScene', true, expandStatus);
+          this.panelViewModel.onEnterOneStepSplitAnimFinish();
         }
       }, () => {
         this.moveToOneStepDefaultPos(containerSession);
@@ -3344,10 +3562,12 @@ export struct SCBScenePanel {
         containerSession.dividerParam.positionX = '100%';
       transactionManager.openSyncTransaction();
       transactionManager.closeSyncTransaction();
+      this.panelViewModel.onEnterOneStepSplitAnimFinish();
     } else {
       // landscape, one animation curve
       homeLog.showInfo(`enterSplitView rotation ${rotation}`);
       this.updateCurRectForOneStepSplit(containerSession, sceneSessionManager.SessionSizeChangeReason.RESIZE);
+      this.panelViewModel.onEnterOneStepSplitAnimFinish();
     }
   }
 
@@ -3464,6 +3684,7 @@ export struct SCBScenePanel {
   private deleteContainerInAnimation(sceneContainerSession: SCBSceneContainerSession) {
     this.panelMgr.removeNotShowRecentSession(sceneContainerSession);
     if (sceneContainerSession.isFloat) {
+      SCBFloatManager.getInstance().clearFloatRecentCardLayout(sceneContainerSession, true);
       this.panelMgr.removeFloatContainerSession(sceneContainerSession);
     } else {
       let index = this.containerSessionList.findIndexByContainerId(sceneContainerSession.containerId);
@@ -3474,6 +3695,11 @@ export struct SCBScenePanel {
     recentRuntimeInstance.update(this.totalContainerSessionList);
     // 删除一个任务后，最大显示数量需要减1
     recentRuntimeInstance.containerCountsShowInRecent--;
+    if (sceneContainerSession.isFloat) {
+      this.panelViewModel.reCenterFullscreenAfterTrailingFloatDelete();
+    } else {
+      this.panelViewModel.reattachUndockedFloatAfterRecentListUpdate();
+    }
   }
 
   private deleteSceneContainerTransitionOut(sceneContainerSession: SCBSceneContainerSession, index: number,
@@ -3592,8 +3818,6 @@ export struct SCBScenePanel {
       this.onFullToFloat);
     SCBSceneSessionManager.getInstance().on(SCBEventId.FULL_TO_SPLIT, this.screenProperty.screenId,
       this.onFullToSplit);
-    SCBSceneSessionManager.getInstance().on(SCBEventId.START_SPLIT_FROM_ICON, this.screenProperty.screenId,
-      this.onStartSplitFromIcon);
     SCBSceneSessionManager.getInstance().on(SCBEventId.CLOSE_TARGET_FLOAT_WINDOW, this.screenProperty.screenId,
       this.onCloseTargetFloatingScene);
     this.registerCallbackHiddenStartMode(SCBSceneSessionManager.getInstance(), this.screenProperty.screenId);
@@ -3614,6 +3838,9 @@ export struct SCBScenePanel {
   }
 
   private onMinimizeAllFloatContainer = (): void => {
+    this.floatingSessionList.forEach((floatingSession: SCBSceneContainerSession) => {
+      SCBFloatManager.getInstance().dockFloatToEdgeBar(floatingSession);
+    });
   }
 
   private onMaximizeFloat = (persistentId?: number): void => {
@@ -3625,18 +3852,6 @@ export struct SCBScenePanel {
 
   private onFullToSplit = (persistentId?: number): void => {
     this.enterSplitFromFullForPad();
-  }
-
-  private onStartSplitFromIcon = (persistentId: number): void => {
-    homeLog.showInfo(`onStartSplitFromIcon persistentId=${persistentId}`);
-    let containerSession: SCBSceneContainerSession | null =
-      this.panelViewModel.getSceneContainerSessionWithPersistentId(persistentId);
-    if (!containerSession) {
-      homeLog.showWarn("No scene container session onStartSplitFromIcon");
-      return;
-    }
-    this.initDefaultSplit(containerSession);
-    this.onEnterOneStepSplitScene();
   }
 
   private onFloatingSceneToFull = (scbSceneSession: SCBSceneSession, fromDrag: boolean): void => {
@@ -3725,7 +3940,7 @@ export struct SCBScenePanel {
     this.panelFsm.setCallback(this.recentScrollFlingCallback);
     this.panelFsm.setCallback(this.recentDeleteFollowingCallback);
     this.panelFsm.setCallback(this.emergencyHomeIdleCallback);
-    this.panelFsm.setCallback(this.outdoorIdleCallback);
+    this.panelFsm.setCallback(this.OutdoorIdleCallback);
     homeViewModel.recentEnterAnimations = this.recentEnter;
   }
 
@@ -3778,6 +3993,20 @@ export struct SCBScenePanel {
     RecentGestureEventManager.getInstance().registerSceneStateChangeCallback();
     this.panelViewModel.laterInitOnPanelAppear();
     SCBSceneSessionManager.getInstance().initPiPSwitchStatus();
+    SCBFloatManager.getInstance().registerFloatingSceneToFullCallback(this.onFloatingSceneToFull);
+    SCBFloatManager.getInstance().refreshEdgeBarOverlay(this.screenProperty);
+  }
+
+  @Builder
+  floatDropToFullOverlayBuilder() {
+    ForEach(this.floatingSessionList.getActiveSessionList(), (item: SCBSceneContainerSession) => {
+      SCBFloatDropToFullView({ floatingParam: item.floatingParam })
+    }, (item: SCBSceneContainerSession) => `floatDropToFull_${item.containerId}`)
+  }
+
+  @Builder
+  floatDropToDeleteOverlayBuilder() {
+    SCBFloatDropToDeleteView({ screenProperty: $screenProperty })
   }
 
   private clearAllAnimCntCallback = (): number => {
@@ -4142,6 +4371,14 @@ export struct SCBScenePanel {
             SCBSceneSessionManager.getInstance()?.processSystemBackEvent(this.screenProperty.screenId)) {
           return;
         }
+        const fullTopContainer = this.containerSessionList.getTopActiveSession();
+        if (this.panelViewModel.isSplitBackTransitionBlocking(fullTopContainer)) {
+          winLog.showInfo(`[SCBSplit] GestureBack FULLSCENE skip, split transition blocking`);
+          return;
+        }
+        if (this.hideInputMethodForSplitBack(fullTopContainer)) {
+          return;
+        }
         this.requestFocusForBackGestureInSplit(event as GestureEvent);
         if (gestureType !== GestureType.PC_BACK) {
           QuickSwitchRaiseTopAlarm.getInstance()
@@ -4156,12 +4393,23 @@ export struct SCBScenePanel {
             SCBSceneSessionManager.getInstance()?.processSystemBackEvent(this.screenProperty.screenId)) {
           return;
         }
+        const splitTopContainer = this.containerSessionList.getTopActiveSession();
+        if (this.panelViewModel.isSplitBackTransitionBlocking(splitTopContainer)) {
+          winLog.showInfo(`[SCBSplit], split transition blocking`);
+          return;
+        }
         this.processBackInSplit(event);
         break;
       }
       case ScenePanelState.HOME: {
         homeLog.showInfo('send GestureBack to HOME');
+        if (gestureType !== GestureType.PC_BACK && this.processBackForVisibleFloat()) {
+          return;
+        }
         if (SCBSceneSessionManager.getInstance()?.processSystemBackEvent(this.screenProperty.screenId)) {
+          return;
+        }
+        if (gestureType === GestureType.PC_BACK_FLOAT) {
           return;
         }
         if (gestureType !== GestureType.PC_BACK) {
@@ -4175,6 +4423,105 @@ export struct SCBScenePanel {
       }
       default:
         break;
+    }
+  }
+
+  private processBackForVisibleFloat(): boolean {
+    const floatContainer = this.getVisibleFloatForBack();
+    const sceneSession = floatContainer?.primarySession;
+    if (!floatContainer || !sceneSession) {
+      return false;
+    }
+
+    const manager = SCBSceneSessionManager.getInstance();
+    const persistentId = sceneSession.session.persistentId;
+    const focusedSession = manager.getFocusedSession(this.screenProperty.screenId);
+    if (focusedSession instanceof SCBSystemSceneSession &&
+      focusedSession.systemType !== sceneSessionManager.SessionType.TYPE_DESKTOP &&
+      focusedSession.systemType !== sceneSessionManager.SessionType.TYPE_NEGATIVE_SCREEN &&
+      focusedSession.name !== 'SCBScalingScene') {
+      return false;
+    }
+    if (focusedSession) {
+      const focusedMainSession = manager.findMainSessionById(focusedSession.session.persistentId);
+      if (focusedMainSession?.session.persistentId === persistentId) {
+        sceneSessionManager.processBackEvent();
+        return true;
+      }
+      if (!(focusedSession instanceof SCBSystemSceneSession)) {
+        return false;
+      }
+    }
+    if (this.pendingFloatBackFocusCallback) {
+      if (this.pendingFloatBackPersistentId === persistentId) {
+        return true;
+      }
+      this.clearPendingFloatBackFocus();
+    }
+
+    const onFocused = (focusedId: number): void => {
+      const focusedMainSession = manager.findMainSessionById(focusedId);
+      if (focusedMainSession?.session.persistentId !== persistentId ||
+        this.pendingFloatBackFocusCallback !== onFocused ||
+        !this.isFloatBackTargetValid(persistentId)) {
+        return;
+      }
+      this.clearPendingFloatBackFocus();
+      sceneSessionManager.processBackEvent();
+    };
+    this.pendingFloatBackFocusCallback = onFocused;
+    this.pendingFloatBackPersistentId = persistentId;
+    manager.registerOnFocusedCallback(onFocused, this.screenProperty.screenId);
+    if (!this.pendingFloatBackFocusCallback) {
+      return true;
+    }
+    this.panelMgr.raiseSceneToTop(floatContainer);
+    manager.requestFocus(persistentId, true, FocusChangeReason.FLOATING_SCENE);
+    this.pendingFloatBackTimer = setTimeout(() => {
+      if (this.pendingFloatBackFocusCallback !== onFocused) {
+        return;
+      }
+      const focusedMainSession = manager.findMainSessionById(
+        manager.getFocusedSessionId(this.screenProperty.screenId));
+      if (focusedMainSession?.session.persistentId === persistentId && this.isFloatBackTargetValid(persistentId)) {
+        this.clearPendingFloatBackFocus();
+        sceneSessionManager.processBackEvent();
+        return;
+      }
+      homeLog.showWarn(`processBackForVisibleFloat request focus timeout, persistentId: ${persistentId}`);
+      this.clearPendingFloatBackFocus();
+    }, 300);
+    return true;
+  }
+
+  private getVisibleFloatForBack(): SCBSceneContainerSession | undefined {
+    for (let index = this.floatingSessionList.length - 1; index >= 0; index--) {
+      const candidate = this.floatingSessionList[index];
+      if (candidate?.isActive && candidate.isFloat && candidate.needRenderVisibility.visibility &&
+        !candidate.floatingParam.isMinimized && !candidate.floatingParam.isFloatingSceneClosed() &&
+        !candidate.floatingParam.isClosingFloat && !candidate.needRenderShowInRecent.showInRecent &&
+        (candidate.getState() === SCBSceneContainerState.FLOAT ||
+          candidate.getState() === SCBSceneContainerState.MINI_FLOAT) && candidate.primarySession) {
+        return candidate;
+      }
+    }
+    return undefined;
+  }
+
+  private isFloatBackTargetValid(persistentId: number): boolean {
+    return this.scenePanelState === ScenePanelState.HOME &&
+      this.getVisibleFloatForBack()?.primarySession?.session.persistentId === persistentId;
+  }
+
+  private clearPendingFloatBackFocus(): void {
+    if (this.pendingFloatBackFocusCallback) {
+      SCBSceneSessionManager.getInstance().unregisterOnFocusedCallback(this.pendingFloatBackFocusCallback);
+      this.pendingFloatBackFocusCallback = undefined;
+    }
+    this.pendingFloatBackPersistentId = undefined;
+    if (this.pendingFloatBackTimer !== undefined) {
+      clearTimeout(this.pendingFloatBackTimer);
+      this.pendingFloatBackTimer = undefined;
     }
   }
 
@@ -4193,12 +4540,25 @@ export struct SCBScenePanel {
     }
   }
 
+  private isForegroundOneStepSplit(): boolean {
+    const container = this.containerSessionList.getTopActiveSession();
+    return container !== null && container.isOneStepSplit();
+  }
+
   private registerGestureNavigationEventCallback(): void {
     scbGestureManager.registerGestureEvent(GestureType.NAVIGATION, TAG, (type: GestureNavigationState, event: GestureEvent) => {
+      // one-step 前台：禁用底部上滑（不推进 FSM / 一步热区）
+      if (this.isForegroundOneStepSplit()) {
+        this.handleOneStepSplitNavGestureIgnore(type, event);
+        gestureNavigationObserver.sendGestureNavigationEvent(type, NavigationType.GESTURE, event);
+        return;
+      }
       switch (type) {
         case GestureNavigationState.START:
           TraceUtil.startTrace(DomainName.SCB, TraceUtil.CORE_SWIPER_FROM_BOTTOM);
           AnimateToScheduleUtils.raiseAnimateToGCPriority(AnimateToScheduleUtils.VALUE_START);
+          this.floatGestureNormalizeTriggered = false;
+          this.captureFloatDefaultMiniStateAtGestureStart();
           this.isTouchableByNavBar = true;
           SCBGestureNavBarViewModel.getInstance().enableScreenRotate();
           SCBKeyboardManager.getInstance().notifyKeyboardAboveFloatContainerStateChange(true);
@@ -4216,6 +4576,7 @@ export struct SCBScenePanel {
             .deliverGestureEvent(RecentGestureEvent.GESTURE_ACTION_START, this.containerSessionList.getTopActiveSession());
           break;
         case GestureNavigationState.UPDATE:
+          this.handleFloatNormalizeOnNavGestureUpdate(event);
           this.panelFsm.consumeUpdateEvent(event);
           SCBGestureNavBarViewModel.getInstance().disableScreenRotate(event, this.screenProperty.height);
           break;
@@ -4223,7 +4584,10 @@ export struct SCBScenePanel {
           SCBGestureNavBarViewModel.getInstance().enableScreenRotate();
           this.isTouchableByNavBar = false;
           recentRuntimeInstance.navigationEndPos = [event?.fingerList[0]?.globalX, event?.fingerList[0]?.globalY];
+          this.oneStepViewModel.consumeEndEvent(event);
+          this.tryNormalizeFloatOnSwipeUpAtEnd(event);
           this.panelFsm.consumeEndEvent(event);
+          this.tryDockDefaultMiniFloatOnReturnHome();
           // ApsUtils.setApsScene(apsManager.SceneAnimation.FOLLOW_HAND, StyleConstants.DEFAULT_0);
           this.panelViewModel.setScenePanelTouchableByNavigation();
           RecentGestureEventManager.getInstance()
@@ -4236,6 +4600,7 @@ export struct SCBScenePanel {
           this.isTouchableByNavBar = false;
           this.panelViewModel.setScenePanelTouchableByNavigation();
           recentRuntimeInstance.navigationEndPos = [event?.fingerList[0]?.globalX, event?.fingerList[0]?.globalY];
+          this.oneStepViewModel.onOneStepCancel();
           this.panelFsm.consumeCancelEvent(event);
           RecentGestureEventManager.getInstance()
             .deliverGestureEvent(RecentGestureEvent.GESTURE_ACTION_END, this.containerSessionList.getTopActiveSession());
@@ -4249,16 +4614,59 @@ export struct SCBScenePanel {
     })
   }
 
+  /**
+   * one-step 前台忽略底部上滑：仅做必要触控复位，不进入跟手/热区/FSM 迁移。
+   */
+  private handleOneStepSplitNavGestureIgnore(type: GestureNavigationState, event: GestureEvent): void {
+    switch (type) {
+      case GestureNavigationState.START:
+        this.floatGestureNormalizeTriggered = false;
+        this.isTouchableByNavBar = true;
+        this.panelViewModel.setScenePanelTouchableByNavigation();
+        this.oneStepViewModel.onOneStepCancel();
+        homeLog.showInfo('ignore nav swipe: foreground one-step split');
+        break;
+      case GestureNavigationState.UPDATE:
+        break;
+      case GestureNavigationState.END:
+      case GestureNavigationState.CANCEL:
+        this.isTouchableByNavBar = false;
+        this.panelViewModel.setScenePanelTouchableByNavigation();
+        this.oneStepViewModel.onOneStepCancel();
+        break;
+      default:
+        break;
+    }
+  }
+
   private registerMultiWindowGestureNavigationCallback(): void {
+    this.oneStepViewModel.onGestureChange = this.onGestureChange;
     gestureNavigationObserver.registerGestureNavigationEvent(SceneCaller.MULTIWINDOW,
       (type: GestureNavigationState, event: GestureNavigationEvent) => {
+        const gestureEvent = event?.gestureEvent;
+        if (!gestureEvent) {
+          return;
+        }
+        // one-step 前台禁用上滑一步多窗
+        if (this.isForegroundOneStepSplit()) {
+          if (type === GestureNavigationState.START || type === GestureNavigationState.CANCEL) {
+            this.oneStepViewModel.onOneStepCancel();
+          }
+          return;
+        }
         switch (type) {
-          case GestureNavigationState.START:
+          case GestureNavigationState.START: {
+            let containerSession = this.containerSessionList.getTopActiveSession();
+            if (containerSession && (this.scenePanelState === ScenePanelState.FULLSCENE ||
+              this.scenePanelState === ScenePanelState.SPLIT)) {
+              this.oneStepViewModel.onOneStepStart(this.screenProperty, this.scenePanelState, containerSession);
+            }
             break;
+          }
           case GestureNavigationState.UPDATE:
+            this.oneStepViewModel.consumeUpdateEvent(gestureEvent, gestureHelperInstance.curSpeed);
             break;
           case GestureNavigationState.END:
-            break;
           case GestureNavigationState.CANCEL:
             break;
           default:
@@ -4357,6 +4765,19 @@ export struct SCBScenePanel {
 
   private shouldSkipBackGesture() {
     return false;
+  }
+
+  private hideInputMethodForSplitBack(containerSession: SCBSceneContainerSession | null): boolean {
+    if (!containerSession || !containerSession.isSplit || containerSession.isOneStepSplit()) {
+      return false;
+    }
+    const keyboardSession = SCBKeyboardManager.getInstance().getKeyboardSession();
+    if (!keyboardSession?.isKeyboardShowing() || !containerSession.mainSession) {
+      return false;
+    }
+    homeLog.showInfo('[SCBSplit] hide input method before processing back gesture');
+    SCBKeyboardManager.getInstance().requestHideKeyboard(containerSession.mainSession);
+    return true;
   }
 
   /**
@@ -4462,12 +4883,9 @@ export struct SCBScenePanel {
     }
 
     let fingerInfo = event.fingerList[0];
-    homeLog.showInfo(`isNeedMaximizeSplitSceneByBackGesture fingerInfo globalX:${fingerInfo.globalX}, globalY:${fingerInfo.globalY}, localX:${fingerInfo.localX}, localY:${fingerInfo.localY}`);
-    if (this.isGestureForFirstScene(fingerInfo, sceneContainerSession.dividerParam)) {
-      return SCBSessionEventId.EVENT_MINIMIZE;
-    } else {
-      return SCBSessionEventId.EVENT_MAXIMIZE;
-    }
+    homeLog.showInfo(`isNeedMaximizeSplitSceneByBackGesture oneStep maximize, fingerInfo globalX:${fingerInfo.globalX}, globalY:${fingerInfo.globalY}, localX:${fingerInfo.localX}, localY:${fingerInfo.localY}`);
+    // one-step: any side back expands to fullscreen (not exit to home)
+    return SCBSessionEventId.EVENT_MAXIMIZE;
   }
 
   /**
@@ -4708,6 +5126,7 @@ export struct SCBScenePanel {
       name: `${TAG}`,
       onLock: (): void => this.onLockReceived(),
       onUnlock: (): void => this.onUnLockReceived(),
+      onUnlockStartScene: (): void => this.updateFloatEdgeBarVisibilityAfterUnlock(),
       onUnlockAnimation: (): void => this.onUnlockAnimationReceived()
     }
     SCBSceneSessionManager.getInstance().registerUnlockTransitionCallback(this.unLockTransitionController);
@@ -4715,6 +5134,7 @@ export struct SCBScenePanel {
 
   aboutToDisappear(): void {
     this.doReport = false;
+    this.clearPendingFloatBackFocus();
     if (TouchBoardGestureManager.isSupportTouchBoardGestureFeature() || DeviceHelper.isThreeFoldProduct()) {
       TouchBoardGestureManager.getInstance().unRegisterThreeFingerSwipeCallback(this.threeFingerSwiperCallback);
       this.swipeController = null;
@@ -4755,6 +5175,7 @@ export struct SCBScenePanel {
       this.panelViewModel.exitSplitViewInFixedMultiWindowOrientation(currContainerSession.primarySession?.sceneInfo.persistentId,
         currContainerSession.containerId);
     }
+    this.updateFloatEdgeBarVisibilityAfterUnlock();
     if (this.needRestoreHideDesktop) {
       this.needRestoreHideDesktop = false;
       ViewManagerPolicy.hideView(ViewType.DESKTOP);
@@ -4784,6 +5205,11 @@ export struct SCBScenePanel {
     // rotation maintenance log
     homeLog.showInfo('onUnLockReceived screenProperty: ' + JSON.stringify(this.screenProperty) +
       ' viewParam: ' + JSON.stringify(this.viewParam));
+  }
+
+  private updateFloatEdgeBarVisibilityAfterUnlock(): void {
+    const isVisible = this.scenePanelState === ScenePanelState.HOME || this.scenePanelState === ScenePanelState.FULLSCENE;
+    AppStorage.setOrCreate<boolean>(SCBConstants.FLOAT_EDGE_BAR_VISIBLE_KEY, isVisible);
   }
 
   private onLockReceived() {
@@ -4832,6 +5258,7 @@ export struct SCBScenePanel {
     // ApsUtils.setApsScene(apsManager.SceneAnimation.EXIT_MULTIPLE_TASKBARS, StyleConstants.DEFAULT_1);
     QuickSwitchRaiseTopAlarm.getInstance()
       .startImmediately(this.containerSessionList.getTopActiveSession(), 'screen lock');
+    AppStorage.setOrCreate<boolean>(SCBConstants.FLOAT_EDGE_BAR_VISIBLE_KEY, false);
   }
 
   private lockPrepareForSplit(): void {
@@ -4844,9 +5271,11 @@ export struct SCBScenePanel {
     if (this.scenePanelState !== ScenePanelState.SPLIT) {
       return;
     }
-    if (topContainerSession && topContainerSession.primarySession) {
-      topContainerSession.splitParam.setLifeCycle(SplitLifeCycle.EXIT_ONESTEP_TO_FUSCREEN);
-      this.panelViewModel.oneStepSplitToFullScene(topContainerSession.primarySession.session.persistentId, topContainerSession, false);
+    if (topContainerSession && topContainerSession.isOneStepSplit() && topContainerSession.primarySession) {
+      // silent expand; requestBackground later also idempotent
+      topContainerSession.expandOneStepToFullSilent('lockPrepareForSplit');
+      this.panelViewModel.enterFullSceneOrHomeView(ScenePanelState.FULLSCENE);
+      SCBSceneSessionManager.getInstance().updateSystemBarProperty();
     }
   }
 
@@ -4878,45 +5307,42 @@ export struct SCBScenePanel {
     this.recentClearAll.clearRecentListIfNeed(animationCount, sceneContainerSession);
   }
 
-  // private unclearableContainerDisappearForClearAll(sceneContainerSession: SCBSceneContainerSession, index: number,
-  //   isDelayUnClearableAnimate: boolean): void {
-  private unclearableContainerDisappearForClearAll(sceneContainerSession: SCBSceneContainerSession,
-    index: number): void {
+  private unclearableContainerDisappearForClearAll(sceneContainerSession: SCBSceneContainerSession, index: number,
+    isDelayUnClearableAnimate: boolean): void {
     if (!sceneContainerSession) {
       return;
     }
     let animationCount = sceneContainerSession.getTransitionCount();
     sceneContainerSession.requestBackground();
-    // let param: AnimateParam = {
-    //   curve: Curve.FastOutLinearIn,
-    //   delay: 150,
-    //   duration: 350,
-    //   onFinish: () => {
-    sceneContainerSession.needRenderAlpha.setNeedRenderAlphaWithDfx(0, TAG, 'playUnclearAbleAnimation',
-      sceneContainerSession.getName());
-    recentLog.info(`doSceneSessionDisappear ${sceneContainerSession.getName()} ${this.clearAllAnimCnt}`);
-    if (animationCount === sceneContainerSession.getTransitionCount()) {
-      sceneContainerSession.needRenderShowInRecent.setShowInRecentWithDfx(false, TAG,
-        'playUnclearAbleAnimation');
+    let param: AnimateParam = {
+      curve: Curve.FastOutLinearIn,
+      delay: 150,
+      duration: 350,
+      onFinish: () => {
+        this.clearAllAnimCnt--;
+        recentLog.info(`doSceneSessionDisappear ${sceneContainerSession.getName()} ${this.clearAllAnimCnt}`);
+        if (animationCount === sceneContainerSession.getTransitionCount()) {
+          sceneContainerSession.needRenderShowInRecent.setShowInRecentWithDfx(false, TAG,
+            'playUnclearAbleAnimation');
+        }
+        if (index === SCBSessionShowInScreenIndex.INDEX_RIGHT) {
+          this.recentGesture.containerUnsinking(sceneContainerSession);
+        }
+        performanceMonitor.end(HiSysEventUtil.CLEAR_All_RECENT_ANI);
+        this.resetParamForClearAllOnFinish(animationCount, sceneContainerSession);
+        this.recentDelete.showClearAllMissionsToast(index);
+      }
     }
-    if (index === SCBSessionShowInScreenIndex.INDEX_RIGHT) {
-      this.recentGesture.containerUnsinking(sceneContainerSession);
+    if (isDelayUnClearableAnimate) {
+      param.delay = 450;
     }
-    this.recentDelete.showClearAllMissionsToast(index);
-    //   },
-    // }
-    // if (isDelayUnClearableAnimate) {
-    //   param.delay = 450;
-    // }
-    // animateToImmediately(param, () => {
-    //   sceneContainerSession.needRenderAlpha.setNeedRenderAlphaWithDfx(0, TAG, 'playUnclearAbleAnimation',
-    //     sceneContainerSession.getName());
-    // })
+    animateToImmediately(param, () => {
+      sceneContainerSession.needRenderAlpha.setNeedRenderAlphaWithDfx(0, TAG, 'playUnclearAbleAnimation',
+        sceneContainerSession.getName());
+    })
   }
 
-  // private clearableContainerDisappearForClearAll(sceneContainerSession: SCBSceneContainerSession, delay: number,
-  //   index: number): void {
-  private clearableContainerDisappearForClearAll(sceneContainerSession: SCBSceneContainerSession,
+  private clearableContainerDisappearForClearAll(sceneContainerSession: SCBSceneContainerSession, delay: number,
     index: number): void {
     this.recentClearAll.containerDestructionForClearAll(sceneContainerSession);
     sceneContainerSession.addTransitionCount();
@@ -4925,96 +5351,155 @@ export struct SCBScenePanel {
       sceneContainerSession.floatingParam.floatInRecentFinished = true;
     }
 
-    // let animationCount = sceneContainerSession.getTransitionCount();
-    // animateToImmediately({
-    //   curve: Curve.FastOutLinearIn,
-    //   delay: delay,
-    //   duration: 350,
-    //   onFinish: () => {
-    // performanceMonitor.end(HiSysEventUtil.CLEAR_All_RECENT_ANI);
-    // this.clearAllAnimCnt--;
-    recentLog.info(`doSceneSessionDisappear ${sceneContainerSession.getName()} ${this.clearAllAnimCnt}`);
-    this.panelMgr.removeSceneContainerSession(sceneContainerSession);
-    this.panelMgr.removeFloatSceneContainerSession(sceneContainerSession);
-    this.recentDelete.showClearAllMissionsToast(index);
-    // this.resetParamForClearAllOnFinish(animationCount, sceneContainerSession);
-    //   },
-    // }, () => {
-    //   sceneContainerSession.needRenderRotate.setAngle(-90);
-    // })
-    // RecentTitleViewModel.playTitleDisAppearAnimation(sceneContainerSession);
-    sceneContainerSession.needRenderTitleViewAlpha.setTitleViewAlpha(0);
-    sceneContainerSession.needRenderShowRecentTitle.setShowRecentTitle(false);
+    let animationCount = sceneContainerSession.getTransitionCount();
+    animateToImmediately({
+      curve: Curve.FastOutLinearIn,
+      delay: delay,
+      duration: 350,
+      onFinish: () => {
+        performanceMonitor.end(HiSysEventUtil.CLEAR_All_RECENT_ANI);
+        // pad PC 预关闭应用，不销毁窗口
+        this.clearAllAnimCnt--;
+        recentLog.info(`doSceneSessionDisappear ${sceneContainerSession.getName()} ${this.clearAllAnimCnt}`);
+        // 点击垃圾桶业务逻辑无法被打断
+        this.panelMgr.removeSceneContainerSession(sceneContainerSession);
+        this.panelMgr.removeFloatSceneContainerSession(sceneContainerSession);
+        this.recentDelete.showClearAllMissionsToast(index);
+        this.resetParamForClearAllOnFinish(animationCount, sceneContainerSession);
+      }
+    }, () => {
+      sceneContainerSession.needRenderRotate.setAngle(-90);
+    })
+    RecentTitleViewModel.playTitleDisAppearAnimation(sceneContainerSession);
   }
 
-  // private doSceneSessionDisappearFromRecentAnimation(delay: number, sceneContainerSession: SCBSceneContainerSession,
-  //   index: SCBSessionShowInScreenIndex): void {
-  private doSceneSessionDisappearFromRecentAnimation(sceneContainerSession: SCBSceneContainerSession,
+  private doSceneSessionDisappearFromRecentAnimation(delay: number, sceneContainerSession: SCBSceneContainerSession,
     index: SCBSessionShowInScreenIndex): void {
     // animation not need calc icon pos with rotation, thus can clear session data before animation
     // set true for clear session flag if the destruction operation is from recent view
-    let unclearAble = this.recentDelete.isUnclearAbleWhenClearAll(sceneContainerSession);
     this.clearAllAnimCnt ++;
     this.isStartClearAll = true;
+    const isLockedRecentSession = SCBFloatManager.getInstance().isLockedInRecent(sceneContainerSession) &&
+      SCBFloatManager.getInstance().isFloatingSession(sceneContainerSession);
     recentLog.info(`doSceneSessionDisappear ${sceneContainerSession.getName()} ${this.clearAllAnimCnt}`);
+    // A locked recent card remains in the task list, but a float must first be
+    // converted to a normal fullscreen background session.
+    if (isLockedRecentSession) {
+      this.unclearableMiniFloatClearAll(sceneContainerSession, index, false);
+      HiSysEventUtil.reportClearSingleAppInRecent(sceneContainerSession.companionIconInfo?.bundleName, false);
+      return;
+    }
+    let unclearAble = this.recentDelete.isUnclearAbleWhenClearAll(sceneContainerSession);
     // 可删除卡片动效
     if (!unclearAble) {
-      // this.clearableContainerDisappearForClearAll(sceneContainerSession, delay, index);
-      this.clearableContainerDisappearForClearAll(sceneContainerSession, index);
+      this.clearableContainerDisappearForClearAll(sceneContainerSession, delay, index);
       return;
     }
 
-    // let isDelayUnClearableAnimate = RecentLockIconModel.isDelayUnClearableAnimate(this.recentGesture) &&
-    //   this.clearAllAnimCnt > 0;
+    let isDelayUnClearableAnimate = RecentLockIconModel.isDelayUnClearableAnimate(this.recentGesture) &&
+      this.clearAllAnimCnt > 0;
     if (!sceneContainerSession.isFloat) {
-      // this.unclearableContainerDisappearForClearAll(sceneContainerSession, index, isDelayUnClearableAnimate);
-      this.unclearableContainerDisappearForClearAll(sceneContainerSession, index);
+      this.unclearableContainerDisappearForClearAll(sceneContainerSession, index, isDelayUnClearableAnimate);
+    } else if (sceneContainerSession.needRenderShowInRecent.showInRecent &&
+      !sceneContainerSession.floatingParam.isMinimized) {
+      this.unclearableMiniFloatClearAll(sceneContainerSession, index, isDelayUnClearableAnimate);
     } else {
       this.floatToFullWhenUnclearAble(sceneContainerSession, index);
     }
-    this.recentClearAll.resetIsKillParam(sceneContainerSession);
-    // this.recentClearAll.titleDisappearAnimationForUnClearable(sceneContainerSession, this.uiContext,
-    //   isDelayUnClearableAnimate);
-    this.recentClearAll.titleDisappearAnimationForUnClearable(sceneContainerSession);
+    if (!(sceneContainerSession.isFloat &&
+      sceneContainerSession.needRenderShowInRecent.showInRecent)) {
+      this.recentClearAll.resetIsKillParam(sceneContainerSession);
+    }
+    if (!(sceneContainerSession.isFloat &&
+      sceneContainerSession.needRenderShowInRecent.showInRecent)) {
+      this.recentClearAll.titleDisappearAnimationForUnClearable(sceneContainerSession, this.uiContext,
+        isDelayUnClearableAnimate);
+    }
     HiSysEventUtil.reportClearSingleAppInRecent(sceneContainerSession.companionIconInfo?.bundleName, false);
+  }
+
+  /**
+   * 锁定卡片：不播放卡片退出动画，直接转为全屏后台会话。
+   */
+  private unclearableMiniFloatClearAll(sceneContainerSession: SCBSceneContainerSession, index: number,
+    _isDelayUnClearableAnimate: boolean): void {
+    if (!sceneContainerSession) {
+      return;
+    }
+    let animationCount = sceneContainerSession.getTransitionCount();
+    const isLockedInRecent = SCBFloatManager.getInstance().isLockedInRecent(sceneContainerSession) &&
+      SCBFloatManager.getInstance().isFloatingSession(sceneContainerSession);
+    if (isLockedInRecent) {
+      sceneContainerSession.isDisappearing = true;
+    }
+    if (index === SCBSessionShowInScreenIndex.INDEX_RIGHT) {
+      this.recentGesture.containerUnsinking(sceneContainerSession);
+    }
+    if (isLockedInRecent) {
+      SCBFloatManager.getInstance().completeFloatToFullscreenBackground(sceneContainerSession);
+      sceneContainerSession.isDisappearing = false;
+    }
+    this.clearAllAnimCnt--;
+    recentLog.info(`unclearableMiniFloatClearAll ${sceneContainerSession.getName()} ${this.clearAllAnimCnt}`);
+    performanceMonitor.end(HiSysEventUtil.CLEAR_All_RECENT_ANI);
+    this.recentDelete.showClearAllMissionsToast(index);
+    if (isLockedInRecent) {
+      // The clear-all loop registers the remaining cards synchronously. Defer
+      // the zero-animation card's completion check until that registration is
+      // complete, otherwise this card can finish the whole batch early.
+      setTimeout(() => {
+        this.resetParamForClearAllOnFinish(animationCount, sceneContainerSession);
+      }, 0);
+      return;
+    }
+    this.resetParamForClearAllOnFinish(animationCount, sceneContainerSession);
   }
 
   private floatToFullWhenUnclearAble(sceneContainerSession: SCBSceneContainerSession,
     index: SCBSessionShowInScreenIndex): void {
     homeLog.showInfo(`floatToFullWhenUnclearAble, name: ${sceneContainerSession.getName()}`);
-    sceneContainerSession.requestBackground();
     sceneContainerSession.isDisappearing = true;
-    // let isDelayUnClearableAnimate = RecentLockIconModel.isDelayUnClearableAnimate(this.recentGesture) &&
-    //   this.clearAllAnimCnt > 0;
+    let isDelayUnClearableAnimate = RecentLockIconModel.isDelayUnClearableAnimate(this.recentGesture) &&
+      this.clearAllAnimCnt > 0;
     sceneContainerSession.isFloatView = true;
     let floatingParam = sceneContainerSession.floatingParam;
     floatingParam.isClosingFloat = true;
     floatingParam.minAnimationNum++;
+    // A float that is sent to the background must no longer retain either
+    // floating WMS geometry or floating-list ownership, regardless of why it
+    // was kept in recent tasks.
+    SCBFloatManager.getInstance().completeFloatToFullscreenBackground(sceneContainerSession);
     let animationCount = sceneContainerSession.getTransitionCount();
-    // let param: AnimateParam = {
-    //   curve: Curve.FastOutLinearIn,
-    //   delay: 150,
-    //   duration: 350,
-    //   onFinish: () => {
-    sceneContainerSession.updateScaleForFloat(1);
-    sceneContainerSession.needRenderAlpha.setNeedRenderAlphaWithDfx(0, TAG, 'playUnclearAbleAnimation',
-      sceneContainerSession.getName());
-    recentLog.info(`floatToFullWhenUnclearAble ${sceneContainerSession.getName()} ${this.clearAllAnimCnt}`);
-    sceneContainerSession.isDisappearing = false;
-    this.recentDelete.showClearAllMissionsToast(index);
-    //   },
-    // }
-    // if (isDelayUnClearableAnimate) {
-    //   param.delay = 450;
-    // }
-    // animateToImmediately(param, () => {
-    //   sceneContainerSession.updateScaleForFloat(1);
-    //   sceneContainerSession.needRenderAlpha.setNeedRenderAlphaWithDfx(0, TAG, 'playUnclearAbleAnimation',
-    //     sceneContainerSession.getName());
-    // })
+    let param: AnimateParam = {
+      curve: Curve.FastOutLinearIn,
+      delay: 150,
+      duration: 350,
+      onFinish: () => {
+        this.clearAllAnimCnt--;
+        recentLog.info(`floatToFullWhenUnclearAble ${sceneContainerSession.getName()} ${this.clearAllAnimCnt}`);
+        sceneContainerSession.isDisappearing = false;
+        performanceMonitor.end(HiSysEventUtil.CLEAR_All_RECENT_ANI);
+        this.resetParamForClearAllOnFinish(animationCount, sceneContainerSession);
+        this.recentDelete.showClearAllMissionsToast(index);
+      }
+    }
+    if (isDelayUnClearableAnimate) {
+      param.delay = 450;
+    }
+    animateToImmediately(param, () => {
+      if (sceneContainerSession.isFloat) {
+        sceneContainerSession.updateScaleForFloat(1);
+      }
+      sceneContainerSession.needRenderAlpha.setNeedRenderAlphaWithDfx(0, TAG, 'playUnclearAbleAnimation',
+        sceneContainerSession.getName());
+    })
   }
 
   private initFloatingWhenClearAll(container: SCBSceneContainerSession): void {
+    if (container && container.isFloat && container.needRenderShowInRecent.showInRecent &&
+      this.recentDelete.isUnclearAbleWhenClearAll(container)) {
+      return;
+    }
     if (container && container.isFloat && this.recentDelete.isUnclearAbleWhenClearAll(container)) {
       container.updateScaleForFloat(1);
       container.needRenderAlpha.setNeedRenderAlphaWithDfx(0, TAG, 'initFloatingWhenClearAll',
@@ -5056,10 +5541,10 @@ export struct SCBScenePanel {
   }
 
   private backToHomAfterClearAll(blurAnimDelayTime?: number) {
-    // let delayTime = RecentLockIconModel.isDelayUnClearableAnimate(this.recentGesture) &&
-    //   this.isStartClearAll ? 450 : 0;
-    // this.panelViewModel.updateScenePanelState(ScenePanelState.HOME, false, delayTime, blurAnimDelayTime);
-    this.panelViewModel.finishClearAllToHome();
+    let delayTime = RecentLockIconModel.isDelayUnClearableAnimate(this.recentGesture) &&
+      this.isStartClearAll ? 450 : 0;
+    this.panelViewModel.restoreUndockedFloatsInRecent();
+    this.panelViewModel.updateScenePanelState(ScenePanelState.HOME, false, delayTime, blurAnimDelayTime);
     this.recentInnerState.onInit();
     this.isStartClearAll = false;
     HiSysEventUtil.reportClearAllAppInRecent(this.recentDelete.getUnClearAbleBundleNameList(
@@ -5075,7 +5560,7 @@ export struct SCBScenePanel {
     if (notRemovingSessionLength < 1) {
       recentLog.info(`clearRecentMissions back to home`);
       this.backToHomAfterClearAll();
-      // this.panelViewModel.startBlurAnimationForContainer(0);
+      this.panelViewModel.startBlurAnimationForContainer(0);
       this.recentDelete.showStatusBarIfNeedOnfinish(this.scenePanelState, 1);
       // 删除不显示多任务的container
       this.recentDelete.destructContaierInNotShow();
@@ -5087,7 +5572,7 @@ export struct SCBScenePanel {
     let screenWidth = px2vp(this.screenProperty.width);
     let screenHeight = px2vp(this.screenProperty.height);
     let curIndex = recentRuntimeInstance.autoCenterColumn;
-    // let delay: number = 0;
+    let delay: number = 0;
     let rightIndex: number = recentRuntimeInstance.getSafeIndex(curIndex + 1);
     let leftIndex: number = recentRuntimeInstance.getSafeIndex(curIndex - 1);
     let cloneList = recentRuntimeInstance.notRemovingSessionList.filterClone();
@@ -5109,20 +5594,18 @@ export struct SCBScenePanel {
           this.recentGesture.containerSinking(rightIndex);
           let centerX = this.recentGesture.calculateCenterX(rightIndex);
           rightSession.needRenderRotate.setCenterX(centerX);
-          // this.doSceneSessionDisappearFromRecentAnimation(delay, rightSession, SCBSessionShowInScreenIndex.INDEX_RIGHT);
-          this.doSceneSessionDisappearFromRecentAnimation(rightSession, SCBSessionShowInScreenIndex.INDEX_RIGHT);
+          this.doSceneSessionDisappearFromRecentAnimation(delay, rightSession, SCBSessionShowInScreenIndex.INDEX_RIGHT);
           inScreenContainer.push(rightSession);
-          // delay += 50;
+          delay += 50;
         }
       }
 
       let curSession = cloneList[curIndex];
       if (curSession) {
         curSession.needRenderRotate.setCenterX(screenWidth / 2);
-        // this.doSceneSessionDisappearFromRecentAnimation(delay, curSession, SCBSessionShowInScreenIndex.INDEX_MIDDLE);
-        this.doSceneSessionDisappearFromRecentAnimation(curSession, SCBSessionShowInScreenIndex.INDEX_MIDDLE);
+        this.doSceneSessionDisappearFromRecentAnimation(delay, curSession, SCBSessionShowInScreenIndex.INDEX_MIDDLE);
         inScreenContainer.push(curSession);
-        // delay += 50;
+        delay += 50;
       }
 
       if (leftIndex !== curIndex) {
@@ -5130,8 +5613,7 @@ export struct SCBScenePanel {
         if (leftSession) {
           let centerX = this.recentGesture.calculateCenterX(leftIndex);
           leftSession.needRenderRotate.setCenterX(centerX);
-          // this.doSceneSessionDisappearFromRecentAnimation(delay, leftSession, SCBSessionShowInScreenIndex.INDEX_LEFT);
-          this.doSceneSessionDisappearFromRecentAnimation(leftSession, SCBSessionShowInScreenIndex.INDEX_LEFT);
+          this.doSceneSessionDisappearFromRecentAnimation(delay, leftSession, SCBSessionShowInScreenIndex.INDEX_LEFT);
           inScreenContainer.push(leftSession);
         }
       }
@@ -5191,21 +5673,18 @@ export struct SCBScenePanel {
       // 双行 一键删除的 不显示多任务卡片 删除和销毁
       this.recentDelete.destructContaierInNotShow();
 
-      // delay = 100;
+      delay = 100;
       for (let rightSession of rightSessions) {
         rightSession.needRenderRotate.setCenterX('50%');
-        // this.doSceneSessionDisappearFromRecentAnimation(delay, rightSession, SCBSessionShowInScreenIndex.INDEX_RIGHT);
-        this.doSceneSessionDisappearFromRecentAnimation(rightSession, SCBSessionShowInScreenIndex.INDEX_RIGHT);
+        this.doSceneSessionDisappearFromRecentAnimation(delay, rightSession, SCBSessionShowInScreenIndex.INDEX_RIGHT);
       }
       for (let midSession of midSessions) {
         midSession.needRenderRotate.setCenterX('50%');
-        // this.doSceneSessionDisappearFromRecentAnimation(delay, midSession, SCBSessionShowInScreenIndex.INDEX_MIDDLE);
-        this.doSceneSessionDisappearFromRecentAnimation(midSession, SCBSessionShowInScreenIndex.INDEX_MIDDLE);
+        this.doSceneSessionDisappearFromRecentAnimation(delay, midSession, SCBSessionShowInScreenIndex.INDEX_MIDDLE);
       }
       for (let leftSession of leftSessions) {
         leftSession.needRenderRotate.setCenterX('50%');
-        // this.doSceneSessionDisappearFromRecentAnimation(delay, leftSession, SCBSessionShowInScreenIndex.INDEX_LEFT);
-        this.doSceneSessionDisappearFromRecentAnimation(leftSession, SCBSessionShowInScreenIndex.INDEX_LEFT);
+        this.doSceneSessionDisappearFromRecentAnimation(delay, leftSession, SCBSessionShowInScreenIndex.INDEX_LEFT);
       }
       // 由于scroll的改变，屏幕的卡片需要重新设置新scroll下的pos
       this.recentClearAll.setInScreenConatinerPos(rightSessions, this.recentScroll.currentOffsetX);
@@ -5215,31 +5694,19 @@ export struct SCBScenePanel {
       // 屏幕外卡片的处理逻辑
       this.recentClearAll.removeAndDestructOffScreenSessions(offScreenSessions, this.recentClearAllCallback);
     }
-    // let existLockedSessionInScreen = RecentLockIconModel.isDelayUnClearableAnimate(this.recentGesture);
-    // let delayTime =
-    //   this.recentClearAll.delayTimeForBlurAnimation(existLockedSessionInScreen, inScreenContainer);
-    recentLog.info(`delay blur 0`);
-    this.clearAllAnimCnt = 0;
-    performanceMonitor.end(HiSysEventUtil.CLEAR_All_RECENT_ANI);
-    let finishSession = inScreenContainer.length > 0 ?
-      inScreenContainer[inScreenContainer.length - 1] : cloneList[curIndex];
-    if (finishSession) {
-      this.resetParamForClearAllOnFinish(finishSession.getTransitionCount(), finishSession);
-    } else {
-      RecentGestureEventManager.getInstance().deliverGestureEvent(RecentGestureEvent.CLEAR_ALL_MISSIONS_END);
-      recentRuntimeInstance.exit();
-    }
-    this.backToHomAfterClearAll();
-    // this.panelViewModel.startBlurAnimationForContainer(delayTime);
+    let existLockedSessionInScreen = RecentLockIconModel.isDelayUnClearableAnimate(this.recentGesture);
+    let delayTime =
+      this.recentClearAll.delayTimeForBlurAnimation(existLockedSessionInScreen, inScreenContainer);
+    recentLog.info(`delay blur ${delayTime}`);
+    this.backToHomAfterClearAll(delayTime);
+    this.panelViewModel.startBlurAnimationForContainer(delayTime);
     CloseAppManager.getInstance().clearAdaptiveIconCache();
     CloseAppManager.getInstance().deleteCardCache();
     this.panelViewModel.restorePrepareContainerSession();
-    // setTimeout(() => {
-    //   this.needTransparentSession = false;
-    //   recentLog.info(`transparentView is hide`);
-    // }, delayTime + 1000)
-    this.needTransparentSession = false;
-    recentLog.info(`transparentView is hide`);
+    setTimeout(() => {
+      this.needTransparentSession = false;
+      recentLog.info(`transparentView is hide`);
+    }, delayTime + 1000)
   }
 
   private filterUnClearAbleSessions(): void {
@@ -5261,6 +5728,11 @@ export struct SCBScenePanel {
 
   private recentClearAllCallback: RecentClearAllCallback = {
     initFloatingWhenClearAll: (container: SCBSceneContainerSession) => {
+      if (SCBFloatManager.getInstance().isFloatingSession(container) &&
+        SCBFloatManager.getInstance().isLockedInRecent(container)) {
+        SCBFloatManager.getInstance().completeFloatToFullscreenBackground(container);
+        return;
+      }
       this.initFloatingWhenClearAll(container);
     },
   }
@@ -5430,6 +5902,9 @@ export struct SCBScenePanel {
         screenProperty: $screenProperty,
         scenePanelState: $scenePanelState,
         onGestureChange: this.onGestureChange,
+        onMiniFloatClickInRecent: () => {
+          this.panelViewModel.exitRecentForMiniFloatFromRecent();
+        },
         keyboardState: $keyboardState,
         keyboardSession: this.keyboardSession,
         keyboardPanelSession: this.keyboardPanelSession,
@@ -5437,6 +5912,8 @@ export struct SCBScenePanel {
         isScrolling: $isScrolling,
         isShowCompanionIcon: this.isShowCompanionIcon,
         isIconWithBadge: this.isIconWithBadge,
+        onOneStepSplitClick: this.onMaximizeSplitScene,
+        onOneStepSplitExit: this.onOneStepSplitExit,
         needRenderTranslate: item.needRenderTranslate,
         needRenderSwiperTranslate: item.needRenderSwiperTranslate,
         needRenderTranslateIcon: item.needRenderTranslateIcon,
@@ -5641,6 +6118,8 @@ export struct SCBScenePanel {
           WindowScene(this.sysSceneSession?.session.persistentId) { // for input event in recent
             Stack({ alignContent: Alignment.TopStart }) {
               this.backgroundBlurViewBuilder()
+              this.floatDropToFullOverlayBuilder()
+              this.floatDropToDeleteOverlayBuilder()
               if (this.isEmptyRecentView()) {
                 this.recentEmptyViewBuilder()
               } else {
@@ -5650,6 +6129,7 @@ export struct SCBScenePanel {
               this.recentClearAllViewBuilder()
               this.transparentViewBuilder()
               this.folderExpandSnapshotBuilder()
+              SCBOneStepView({ viewModel: this.oneStepViewModel })
             }
             .direction(Direction.Ltr)
             .id('SCBScenePanelStack')

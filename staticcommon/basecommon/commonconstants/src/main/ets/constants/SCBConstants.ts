@@ -17,6 +17,9 @@
  * SceneBoard相关常量定义
  */
 export class SCBConstants {
+  /** AppStorage：控制悬浮窗贴边边栏显隐 */
+  static readonly FLOAT_EDGE_BAR_VISIBLE_KEY: string = 'floatEdgeBarVisible';
+
   /**
    * Bundle name of camera
    */
