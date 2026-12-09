@@ -15,6 +15,7 @@
 
 import image from '@ohos.multimedia.image';
 import rpc from '@ohos.rpc';
+import Want from '@ohos.app.ability.Want';
 
 /**
  * The desktop status bar .
@@ -120,6 +121,20 @@ declare namespace statusBar {
      * @since 5.0.0(12)
      */
     subMenu?: Array<StatusBarSubMenuItem>;
+    /**
+     * The unique code of the menu item.
+     * @type { ?string }
+     * @syscap SystemCapability.PCService.StatusBarManager
+     * @since 7.0.0(26)
+     */
+    menuCode?: string;
+    /**
+     * The display options of the menu item.
+     * @type { ?StatusBarMenuItemOptions }
+     * @syscap SystemCapability.PCService.StatusBarManager
+     * @since 7.0.0(26)
+     */
+    options?: StatusBarMenuItemOptions;
   }
 
   /**
@@ -179,6 +194,49 @@ declare namespace statusBar {
      * @since 5.0.0(12)
      */
     menuAction: StatusBarMenuAction;
+    /**
+     * The unique code of the submenu item.
+     * @type { ?string }
+     * @syscap SystemCapability.PCService.StatusBarManager
+     * @since 7.0.0(26)
+     */
+    menuCode?: string;
+    /**
+     * The display options of the submenu item.
+     * @type { ?StatusBarMenuItemOptions }
+     * @syscap SystemCapability.PCService.StatusBarManager
+     * @since 7.0.0(26)
+     */
+    options?: StatusBarMenuItemOptions;
+  }
+
+  /**
+   * The display options of the menu item.
+   * @syscap SystemCapability.PCService.StatusBarManager
+   * @since 7.0.0(26)
+   */
+  interface StatusBarMenuItemOptions {
+    /**
+     * The icon of the menu item.
+     * @type { ?StatusBarIcon }
+     * @syscap SystemCapability.PCService.StatusBarManager
+     * @since 7.0.0(26)
+     */
+    icon?: StatusBarIcon;
+    /**
+     * Whether the menu item is selected.
+     * @type { ?boolean }
+     * @syscap SystemCapability.PCService.StatusBarManager
+     * @since 7.0.0(26)
+     */
+    selected?: boolean;
+    /**
+     * The icon of the menu item when it is selected.
+     * @type { ?StatusBarIcon }
+     * @syscap SystemCapability.PCService.StatusBarManager
+     * @since 7.0.0(26)
+     */
+    selectedIcon?: StatusBarIcon;
   }
 
   /**
@@ -251,47 +309,93 @@ declare namespace statusBar {
    * @param { rpc.MessageSequence } data - The rpc remote request data.
    * @returns { string } The instanceKey of calling app.
    */
-  function readInstanceKeyToParcel(data: rpc.MessageSequence): string;
+  function readInstanceKeyFromParcel(data: rpc.MessageSequence): string;
 
   /**
-   * read hoverTips from parcel. This method is only for 2in1 or pc.
+   * read StatusBarMenuItem from parcel. This method is only for 2in1 or pc.
    *
    * @param { rpc.MessageSequence } data - The rpc remote request data.
-   * @returns { string } The instanceKey of calling app.
+   * @returns { StatusBarMenuItem } The StatusBarMenuItem info.
    */
-  function readHoverTipsToParcel(data: rpc.MessageSequence): string;
+  function readStatusBarMenuItemFromParcel(data: rpc.MessageSequence): StatusBarMenuItem;
+
+  /**
+   * read StatusBarSubMenuItem from parcel. This method is only for 2in1 or pc.
+   *
+   * @param { rpc.MessageSequence } data - The rpc remote request data.
+   * @returns { StatusBarSubMenuItem } The StatusBarSubMenuItem info.
+   */
+  function readStatusBarSubMenuItemFromParcel(data: rpc.MessageSequence): StatusBarSubMenuItem;
 
   /**
    * write statusBarItem to parcel. This method is only for 2in1 or pc.
    *
-   * @param { StatusBarItem } item - The StatusBar Item info.
    * @param { rpc.MessageSequence } data - The rpc remote request data.
+   * @param { StatusBarItem } item - The StatusBar Item info.
    */
-  function writeStatusBarItemToParcel(item: StatusBarItem, data: rpc.MessageSequence): void;
+  function writeStatusBarItemToParcel(data: rpc.MessageSequence, item: StatusBarItem): void;
 
   /**
    * write statusBar Icons to parcel. This method is only for 2in1 or pc.
    *
-   * @param { StatusBarItem } icons - The StatusBar Icon.
    * @param { rpc.MessageSequence } data - The rpc remote request data.
+   * @param { StatusBarIcon } icons - The StatusBar Icon.
    */
-  function writeIconsToParcel(icons: StatusBarIcon, data: rpc.MessageSequence): void;
+  function writeIconsToParcel(data: rpc.MessageSequence, icons: StatusBarIcon): void;
 
   /**
    * write GroupMenuArray to parcel. This method is only for 2in1 or pc.
    *
-   * @param { Array<StatusBarGroupMenu> } groupMenu - The array of StatusBarGroupMenu.
    * @param { rpc.MessageSequence } data - The rpc remote request data.
+   * @param { Array<StatusBarGroupMenu> } groupMenu - The array of StatusBarGroupMenu.
    */
-  function writeGroupMenuArrayToParcel(groupMenu: Array<StatusBarGroupMenu>, data: rpc.MessageSequence): void;
+  function writeGroupMenuArrayToParcel(data: rpc.MessageSequence, groupMenu: Array<StatusBarGroupMenu>): void;
 
   /**
-   * write hoverTips to parcel. This method is only for 2in1 or pc.
+   * write StatusBarMenuItem to parcel. This method is only for 2in1 or pc.
    *
-   * @param { StatusBarItem } icons - The StatusBar Icon.
    * @param { rpc.MessageSequence } data - The rpc remote request data.
+   * @param { StatusBarMenuItem } menuItem - The StatusBarMenuItem info.
    */
-  function writeHoverTipsToParcel(hoverTips: string, data: rpc.MessageSequence): void;
+  function writeStatusBarMenuItemToParcel(data: rpc.MessageSequence, menuItem: StatusBarMenuItem): void;
+
+  /**
+   * write StatusBarSubMenuItem to parcel. This method is only for 2in1 or pc.
+   *
+   * @param { rpc.MessageSequence } data - The rpc remote request data.
+   * @param { StatusBarSubMenuItem } subMenuItem - The StatusBarSubMenuItem info.
+   */
+  function writeStatusBarSubMenuItemToParcel(data: rpc.MessageSequence, subMenuItem: StatusBarSubMenuItem): void;
+
+  /**
+   * The connect and disconnect callbacks of status bar service.
+   * @syscap SystemCapability.PCService.StatusBarManager
+   * @since 7.0.0(26)
+   */
+  interface StatusBarConnectCallbacks {
+    /**
+     * Called when the target ability is connected.
+     * @type { function }
+     * @syscap SystemCapability.PCService.StatusBarManager
+     * @since 7.0.0(26)
+     */
+    onConnect(elementName: string, remote: rpc.IRemoteObject): void;
+    /**
+     * Called when the target ability is disconnected.
+     * @type { function }
+     * @syscap SystemCapability.PCService.StatusBarManager
+     * @since 7.0.0(26)
+     */
+    onDisconnect(elementName: string): void;
+  }
+
+  /**
+   * connect ability of the status bar service. This method is only for 2in1 or pc.
+   *
+   * @param { Want } want - The want of the target ability.
+   * @param { StatusBarConnectCallbacks } callbacks - The connect and disconnect callbacks.
+   */
+  function connectAbility(want: Want, callbacks: StatusBarConnectCallbacks): void;
 
   /**
    * create tray for app by accessTokenId. This method is only for 2in1 or pc.

@@ -20,7 +20,7 @@ import { GlobalContext, GraphicUtils, rdbStoreHelper } from '@ohos/frameworkwrap
 import type Context from '@ohos.app.ability.common';
 import { CommonConstants } from '@ohos/launchercommon';
 import { rdbTaskPool } from '@ohos/launchercommon/Index';
-import { DockMenuDataType, DockMenuTaskInfo } from '../bean/DockMenuTaskInfo';
+import { DockMenuCategoryType, DockMenuDataType, DockMenuTaskInfo } from '../bean/DockMenuTaskInfo';
 import DockMenuTaskInfoColumns from './DockMenuTaskInfoColumns';
 import { DockMenuTaskDbBuilder } from './DockMenuTaskInfoDbBuilder';
 import { DockRdbStoreConfig } from './DockRdbStoreConfig';
@@ -82,12 +82,13 @@ export class DockRdbManager {
   async insertDockMenuCategory(category: DockMenuCategory): Promise<boolean> {
     log.showInfo(TAG, `insertDockMenuCategory insert item ${category.categoryName} bundleName:${category.bundleName}`);
     let changeRows = -1;
+    await DockMenuTaskUtils.updateCategoryIconBaseStr(category);
     try {
       const insertBucket: rdb.ValuesBucket = {
         'data_type': DockMenuDataType.TYPE_CATEGORY,
         'task_id': -1,
         'task_name': '',
-        'task_icon': '',
+        'task_icon': category.categoryIcon ?? '',
         'task_detail': '',
         'task_parameters': '',
         'task_state': -1,
@@ -229,6 +230,49 @@ export class DockRdbManager {
     conditions.set(DockMenuTaskInfoColumns.BUNDLE_NAME, bundleName);
     const changeRows = await rdbTaskPool.delete(DockRdbStoreConfig.dockMenuTaskInfo.tableName, conditions);
     log.showWarn(TAG, `deleteDockWithBundleName end. affect ${changeRows}`);
+    return (changeRows !== CommonConstants.INVALID_VALUE);
+  }
+
+  /**
+   * 新增窗口与分组的绑定关系（同表中以 data_type = TYPE_WINDOW_GROUP 区分）
+   */
+  async insertWindowGroup(bundleName: string, categoryId: number, windowId: number): Promise<boolean> {
+    log.showInfo(TAG, `insertWindowGroup bundleName:${bundleName}, categoryId:${categoryId}, windowId:${windowId}`);
+    let changeRows = -1;
+    try {
+      const insertBucket: rdb.ValuesBucket = {
+        'data_type': DockMenuDataType.TYPE_WINDOW_GROUP,
+        'task_id': windowId,
+        'task_name': '',
+        'task_icon': '',
+        'task_detail': '',
+        'task_parameters': '',
+        'task_state': -1,
+        'bundle_name': bundleName,
+        'module_name': '',
+        'ability_name': '',
+        'category_id': categoryId,
+        'category_name': '',
+        'category_type': DockMenuCategoryType.USER,
+        'create_time': Date.now()
+      };
+      changeRows = await rdbTaskPool.insert(DockRdbStoreConfig.dockMenuTaskInfo.tableName, insertBucket);
+    } catch (err) {
+      log.showError(TAG, `insertWindowGroup failed, code: ${err?.code}, message: ${err?.message}`);
+    }
+    return (changeRows !== CommonConstants.INVALID_VALUE);
+  }
+
+  /**
+   * 解绑窗口与分组的关系（同一窗口只保留最后一次绑定）
+   */
+  async deleteWindowGroup(bundleName: string, windowId: number): Promise<boolean> {
+    log.showInfo(TAG, `deleteWindowGroup bundleName:${bundleName}, windowId:${windowId}`);
+    let conditions: Map<string, rdb.ValueType> = new Map();
+    conditions.set(DockMenuTaskInfoColumns.BUNDLE_NAME, bundleName);
+    conditions.set(DockMenuTaskInfoColumns.TASK_ID, windowId);
+    conditions.set(DockMenuTaskInfoColumns.DATA_TYPE, DockMenuDataType.TYPE_WINDOW_GROUP);
+    const changeRows = await rdbTaskPool.delete(DockRdbStoreConfig.dockMenuTaskInfo.tableName, conditions);
     return (changeRows !== CommonConstants.INVALID_VALUE);
   }
 

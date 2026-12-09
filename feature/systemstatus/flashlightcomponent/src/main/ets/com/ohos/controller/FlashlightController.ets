@@ -26,7 +26,6 @@ import {
 } from '@ohos/frameworkwrapper';
 import { FASlotName } from '@ohos/commonconstants';
 import type featureAbility from '@ohos.ability.featureAbility';
-import { FlashlightTipsUtil } from '@ohos/screenlockcommon/src/main/ets/utils/FlashlightTipsUtil';
 import camera from '@ohos.multimedia.camera';
 import parameter from '@ohos.systemParameterEnhance';
 import Constants from '../common/Constants';
@@ -171,31 +170,24 @@ export class FlashlightController extends ToggleBaseViewModel {
   }
 
   handleOneClick(): void {
-    // 需要实现UI点亮功能
     this.getViewData().isOn = !this.getViewData().isOn
     log.showInfo(`handleClick, status: ${this.getViewData().isOn}, waiting:${this.isWaitingLastActionDone}, unavailable:${this.getViewData().isUnavailable}`);
     this.updateIcon();
-    // if (this.getViewData().isUnavailable) {
-    //   log.showWarn('unavailable');
-    //   if (this.isBatteryLowerThreshold) {
-    //     this.lowBatteryShowToast();
-    //   }
-    //   return;
-    // }
-    // // 如果是扩展新形态小折叠产品折叠外屏状态则进入提示页
-    // if (FlashlightTipsUtil.isOpenFlashlightTips(!this.getViewData().isOn)) {
-    //   log.showInfo('open external screen flashlight tips page');
-    //   FlashlightTipsUtil.showFlashlightTipsPage();
-    // } else {
-    //   if (!this.getViewData().isOn) {
-    //     this.postFlashlightLiveEvent(true);
-    //   }
-    //   this.setFlashlightDataStatus(!this.getViewData().isOn);
-    //   if (!this.isWaitingLastActionDone) {
-    //     this.isWaitingLastActionDone = true;
-    //     this.switchFlashlightStatus(this.getViewData().isOn);
-    //   }
-    // }
+    if (this.getViewData().isUnavailable) {
+      log.showWarn('unavailable');
+      if (this.isBatteryLowerThreshold) {
+        this.lowBatteryShowToast();
+      }
+      return;
+    }
+    if (!this.getViewData().isOn) {
+      this.postFlashlightLiveEvent(true);
+    }
+    this.setFlashlightDataStatus(this.getViewData().isOn);
+    if (!this.isWaitingLastActionDone) {
+      this.isWaitingLastActionDone = true;
+      this.switchFlashlightStatus(this.getViewData().isOn);
+    }
   }
 
   private initFlashlight(): void {

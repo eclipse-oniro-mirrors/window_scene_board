@@ -44,52 +44,115 @@ interface ReplyMsg {
 
 class AddService implements IStatusBarService {
   getStatusBarData(rpcData: rpc.MessageSequence): StatusBarData | undefined {
-    let statusBarData: StatusBarData = {};
-    if (!CapabilityUtil.isStatusBarAvailable()) {
-      log.showInfo('addToStatusbar, StatusBar capability not enabled, skip processing');
+    try {
+      let statusBarData: StatusBarData = {};
+      if (!CapabilityUtil.isStatusBarAvailable()) {
+        log.showInfo('addToStatusbar, StatusBar capability not enabled, skip processing');
+        return undefined;
+      }
+      let item: statusBar.StatusBarItem = statusBar.readStatusBarItemFromParcel(rpcData);
+      if (item === undefined) {
+        log.showError('addToStatusbar StatusbarItem unmarshalling failed');
+        return undefined;
+      }
+      statusBarData.statusBarItem = item;
+      statusBarData.instanceKey = statusBar.readInstanceKeyFromParcel(rpcData);
+      log.showInfo('addToStatusbar StatusbarItem unmarshalling success ' + JSON.stringify(statusBarData));
+      return statusBarData;
+    } catch (err) {
+      log.showError(`AddService error code: ${err.code}, message: ${err.message}`);
       return undefined;
     }
-    let item: statusBar.StatusBarItem = statusBar.readStatusBarItemFromParcel(rpcData);
-    if (item === undefined) {
-      log.showError('addToStatusbar StatusbarItem unmarshalling failed');
-      return undefined;
-    }
-    statusBarData.statusBarItem = item;
-    statusBarData.instanceKey = statusBar.readInstanceKeyToParcel(rpcData);
-    log.showInfo('addToStatusbar StatusbarItem unmarshalling success ' + JSON.stringify(statusBarData));
-    return statusBarData;
   }
 }
 
 class RemoveService implements IStatusBarService {
   getStatusBarData(rpcData: rpc.MessageSequence): StatusBarData | undefined {
-    let statusBarData: StatusBarData = {};
-    if (!CapabilityUtil.isStatusBarAvailable()) {
-      log.showInfo('RemoveService StatusBarItem, StatusBar capability not enabled, skip processing');
+    try {
+      let statusBarData: StatusBarData = {};
+      if (!CapabilityUtil.isStatusBarAvailable()) {
+        log.showInfo('RemoveService StatusBarItem, StatusBar capability not enabled, skip processing');
+        return undefined;
+      }
+      statusBarData.instanceKey = statusBar.readInstanceKeyFromParcel(rpcData);
+      log.showInfo('RemoveService StatusbarItem unmarshalling success ' + JSON.stringify(statusBarData));
+      return statusBarData;
+    } catch (err) {
+      log.showError(`RemoveService error code: ${err.code}, message: ${err.message}`);
       return undefined;
     }
-    statusBarData.instanceKey = statusBar.readInstanceKeyToParcel(rpcData);
-    log.showInfo('RemoveService StatusbarItem unmarshalling success ' + JSON.stringify(statusBarData));
-    return statusBarData;
   }
 }
 
 class UpdateMenuService implements IStatusBarService {
   getStatusBarData(rpcData: rpc.MessageSequence): StatusBarData | undefined {
-    let statusBarData: StatusBarData = {};
-    if (!CapabilityUtil.isStatusBarAvailable()) {
-      log.showInfo('updateRightMenu, StatusBar capability not enabled, skip processing');
+    try {
+      let statusBarData: StatusBarData = {};
+      if (!CapabilityUtil.isStatusBarAvailable()) {
+        log.showInfo('updateRightMenu, StatusBar capability not enabled, skip processing');
+        return undefined;
+      }
+      let groupMenu: statusBar.StatusBarGroupMenu[] = statusBar.readGroupMenuArrayFromParcel(rpcData);
+      if (groupMenu === undefined) {
+        log.showError('updateRightMenu StatusBarGroupMenu unmarshalling failed');
+        return undefined;
+      }
+      statusBarData.statusBarMenu = groupMenu;
+      statusBarData.instanceKey = statusBar.readInstanceKeyFromParcel(rpcData);
+      log.showInfo('UpdateMenuService StatusbarItem unmarshalling success ' + JSON.stringify(statusBarData));
+      return statusBarData;
+    } catch (err) {
+      log.showError(`UpdateMenuService error code: ${err.code}, message: ${err.message}`);
       return undefined;
     }
-    let groupMenu: statusBar.StatusBarGroupMenu[] = statusBar.readGroupMenuArrayFromParcel(rpcData);
-    if (groupMenu === undefined) {
-      log.showError('updateRightMenu StatusBarGroupMenu unmarshalling failed');
+  }
+}
+
+class UpdateMenuItemService implements IStatusBarService {
+  getStatusBarData(rpcData: rpc.MessageSequence): StatusBarData | undefined {
+    try {
+      if (!CapabilityUtil.isStatusBarAvailable()) {
+        log.showInfo('UpdateMenuItemService, StatusBar capability not enabled, skip processing');
+        return undefined;
+      }
+      let statusBarData: StatusBarData = {};
+      let menuItem: statusBar.StatusBarMenuItem = statusBar.readStatusBarMenuItemFromParcel(rpcData);
+      if (menuItem === undefined) {
+        log.showError('UpdateMenuItemService StatusBarMenuItem unmarshalling failed');
+        return undefined;
+      }
+      statusBarData.statusBarMenuItem = menuItem;
+      statusBarData.instanceKey = statusBar.readInstanceKeyFromParcel(rpcData);
+      log.showInfo('UpdateMenuItemService unmarshalling success ' + JSON.stringify(statusBarData));
+      return statusBarData;
+    } catch (err) {
+      log.showError(`UpdateMenuItemService error code: ${err.code}, message: ${err.message}`);
       return undefined;
     }
-    statusBarData.statusBarMenu = groupMenu;
-    statusBarData.instanceKey = statusBar.readInstanceKeyToParcel(rpcData);
-    log.showInfo('UpdateMenuService StatusbarItem unmarshalling success ' + JSON.stringify(statusBarData));
-    return statusBarData;
+  }
+}
+
+class UpdateSubMenuItemService implements IStatusBarService {
+  getStatusBarData(rpcData: rpc.MessageSequence): StatusBarData | undefined {
+    try {
+      if (!CapabilityUtil.isStatusBarAvailable()) {
+        log.showInfo('UpdateSubMenuItemService, StatusBar capability not enabled, skip processing');
+        return undefined;
+      }
+      let statusBarData: StatusBarData = {};
+      let subMenuItem: statusBar.StatusBarSubMenuItem = statusBar.readStatusBarSubMenuItemFromParcel(rpcData);
+      if (subMenuItem === undefined) {
+        log.showError('UpdateSubMenuItemService StatusBarSubMenuItem unmarshalling failed');
+        return undefined;
+      }
+      statusBarData.statusBarSubMenuItem = subMenuItem;
+      statusBarData.instanceKey = statusBar.readInstanceKeyFromParcel(rpcData);
+      log.showInfo('UpdateSubMenuItemService unmarshalling success ' + JSON.stringify(statusBarData));
+      return statusBarData;
+    } catch (err) {
+      log.showError(`UpdateSubMenuItemService error code: ${err.code}, message: ${err.message}`);
+      return undefined;
+    }
   }
 }
 
@@ -106,7 +169,7 @@ class UpdateOperationHeight implements IStatusBarService {
         return undefined;
       }
       statusBarData.operationHeight = height;
-      statusBarData.instanceKey = statusBar.readInstanceKeyToParcel(rpcData);
+      statusBarData.instanceKey = statusBar.readInstanceKeyFromParcel(rpcData);
       log.showInfo('UpdateOperationHeight StatusbarItem unmarshalling success ' + JSON.stringify(statusBarData));
       return statusBarData;
     } catch (err) {
@@ -139,7 +202,7 @@ class UpdateIconService implements IStatusBarService {
         black: blackIcon,
       };
       statusBarData.statusBarIcon = icons;
-      statusBarData.instanceKey = statusBar.readInstanceKeyToParcel(rpcData);
+      statusBarData.instanceKey = statusBar.readInstanceKeyFromParcel(rpcData);
       log.showInfo('UpdateIconService StatusbarItem unmarshalling success ' + JSON.stringify(statusBarData));
       return statusBarData;
     } catch (err) {
@@ -158,14 +221,13 @@ class UpdateHoverTips implements IStatusBarService {
       }
       let statusBarData: StatusBarData = {};
 
-      // let hoverTips: string = statusBar.readHoverTipsToParcel(rpcData);
       let hoverTips: string = rpcData.readString();
       if (hoverTips === undefined) {
         return undefined;
       }
 
       statusBarData.hoverTips = hoverTips;
-      statusBarData.instanceKey = statusBar.readInstanceKeyToParcel(rpcData);
+      statusBarData.instanceKey = statusBar.readInstanceKeyFromParcel(rpcData);
       log.showInfo('UpdateHoverTips StatusbarItem unmarshalling success ' + JSON.stringify(statusBarData));
       return statusBarData;
     } catch (err) {
@@ -191,6 +253,10 @@ class StatusBarStub extends rpc.RemoteObject {
       () => new UpdateOperationHeight());
     this.statusBarServiceMap.set(StatusBarConnectEvent.UPDATE_STATUSBAR_ICON, () => new UpdateIconService());
     this.statusBarServiceMap.set(StatusBarConnectEvent.UPDATE_HOVERTIPS, () => new UpdateHoverTips());
+    this.statusBarServiceMap.set(StatusBarConnectEvent.UPDATE_STATUSBAR_MENU_ITEM,
+      () => new UpdateMenuItemService());
+    this.statusBarServiceMap.set(StatusBarConnectEvent.UPDATE_STATUSBAR_SUB_MENU_ITEM,
+      () => new UpdateSubMenuItemService());
   }
 
   private async assigningValuesStatusBarData(code: number, callingTokenId: number, callingPid: number,
@@ -257,11 +323,21 @@ class StatusBarStub extends rpc.RemoteObject {
           log.showWarn('onRemoteMessageRequest, StatusBar capability not enabled');
           return false;
         }
-        let instanceKey: string = statusBar.readInstanceKeyToParcel(data);
+        let instanceKey: string = statusBar.readInstanceKeyFromParcel(data);
         let pluginSlot = callingSlot + instanceKey;
         log.showInfo(`onRemoteMessageRequest code: ${code}, pluginSlot: ${pluginSlot}`);
         AppClientNotifier.getInstance().handleClientRegistration(callingP, pluginSlot, data);
         reply.writeBoolean(true);
+        return true;
+      }
+      if (code === StatusBarConnectEvent.IS_STATUSBAR_CAPABILITY_SUPPORTED) {
+        let instanceKey: string = statusBar.readInstanceKeyFromParcel(data);
+        // 组合条件：syscap 存在且非手机形态时状态栏能力才可用（手机形态返回 false）
+        let isSupported: boolean = CapabilityUtil.isStatusBarAvailable()
+          && uiType !== SCBConstants.UITYPE_PHONE;
+        log.showInfo(`onRemoteMessageRequest code: ${code}, instanceKey: ${instanceKey}, isSupported: ${isSupported}`);
+        // 必须回包，应用侧通过 reply 获取能力是否支持
+        reply.writeBoolean(isSupported);
         return true;
       }
 
@@ -298,7 +374,7 @@ class StatusBarStub extends rpc.RemoteObject {
       log.showInfo('onRemoteMessageRequest end');
       return true;
     } catch (err) {
-      log.showError(`onRemoteMessageRequest err code: ${err.code}`);
+      log.showError(`onRemoteMessageRequest err code: ${err.code}, message: ${err.message}, stack: ${err.stack}`);
       return false;
     }
   }
