@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Copyright (c) 2023 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -40,9 +40,8 @@ import { CallToState, RotationConstants, SCBConstants } from '@ohos/commonconsta
 import { AbilityItemInfo, SCBAbilityItemInfo, SCBApplicationInfo, ApplicationInfoItem } from '../../bean/AbilityItemInfo';
 import { SCBSessionCbType, SCBSystemBarProperty } from './SCBSceneSession';
 import { SCBSceneSession, ActiveReason } from './SCBSceneSession';
-import { SCBSceneContainerSession, SCBSceneSessionArray } from './SCBSceneContainerSession';
+import { SCBSceneContainerSession, SCBSceneContainerSessionArray, SCBSceneSessionArray } from './SCBSceneContainerSession';
 import { SCBSceneOrientation } from './SCBSceneOrientation';
-import { SCBSceneContainerSessionArray } from './SCBSceneContainerSession';
 import { SCBSystemSceneSession, SystemBarType } from './SCBSystemSceneSession';
 import systemParameterEnhance from '@ohos.systemParameterEnhance';
 import SCBRecoverManager from '../manager/SCBRecoverManager';
@@ -327,7 +326,7 @@ export enum SCBEventId {
   PIP_SCENE_PANEL_ROTATION,
   MINIMIZE_ALL_FLOATING_SCENE,
   CANCEL_FLOATING_ANIM,
-  START_SPLIT_FROM_ICON,
+  START_SPLIT_COMBO_COLD,
   PAIR_SPLIT_FROM_DOCK,
   START_FLOAT_FROM_DOCK,
   START_SCENE_FROM_NOTIFICATION,
@@ -3458,7 +3457,9 @@ export class SCBSceneSessionManager {
     log.showInfo('init SCBSceneSessionManager');
     // 异常重启场景，锁屏未就绪重置
     systemParameter.setSync('bootevent.lockscreen.ready', 'false');
-    systemParameter.setSync('bootevent.launcher.ready', 'false');
+    // bootevent.launcher.ready 不能在这里重置：init 对该参数的任意写入（含 false）都视为“已就绪”，
+    // 会让 bootevent.boot.completed 提前置位，导致开机向导首屏异常显示闪屏。如需重置，应由 init 侧执行 unset_bootevent。
+    // systemParameter.setSync('bootevent.launcher.ready', 'false');
 
     this.selfImpl.init();
     SCBSceneMissionManager.getInstance().init(SceneMissionMgmtStage.ON_SCB_INIT);
@@ -4873,6 +4874,7 @@ export class SCBSceneSessionManager {
     log.showInfo(`[SCBMain][id:${session.persistentId}]requestSceneSessionBackground, ` +
       `isDelegator:${isDelegator} isToDeskTop:${isToDeskTop} isSaveSnapshot:${isSaveSnapshot}` +
       `lockReason:${backgroundReason}`);
+    this.hideInputMethodForSplitBackground(session);
     try {
       this.setIsPendingToBackgroundState(session, true);
       sceneSessionManager.requestSceneSessionBackground(session, isDelegator, isToDeskTop, isSaveSnapshot,
@@ -4880,6 +4882,21 @@ export class SCBSceneSessionManager {
     } catch (err) {
       log.showError('[SCBMain]requestSceneSessionBackground failed, with reason ' + JSON.stringify(err));
     }
+  }
+
+  private hideInputMethodForSplitBackground(session: sceneSessionManager.SceneSession): boolean {
+    const containerSession = this.getSceneContainerSessionFromScenePanel(session.persistentId, session.screenId);
+    if (!containerSession || !containerSession.isSplit || containerSession.isOneStepSplit()) {
+      return false;
+    }
+    const keyboardSession = SCBKeyboardManager.getInstance().getKeyboardSession();
+    if (!keyboardSession?.isKeyboardShowing() || !containerSession.mainSession) {
+      return false;
+    }
+    log.showInfo(`[SCBSplit] hide input method when container goes background, ` +
+      `containerId:${containerSession.containerId}`);
+    SCBKeyboardManager.getInstance().requestHideKeyboard(containerSession.mainSession);
+    return true;
   }
 
   /**
@@ -5206,12 +5223,6 @@ export class SCBSceneSessionManager {
     log.showInfo(`full to split, screenId:${screenId} persistentId:${persistentId} containerId:${containerId}`);
     this.executeCallback(SCBEventId.FULL_TO_SPLIT, screenId, persistentId, containerId);
     this.executeSpecialCallback(SCBEventId.FULL_TO_SPLIT, screenId, persistentId, containerId);
-  }
-
-  public startSplitFromIcon(screenId: number, persistentId?: number, containerId?: number): void {
-    log.showInfo(`start split from icon, screenId:${screenId} persistentId:${persistentId} containerId:${containerId}`);
-    this.executeCallback(SCBEventId.START_SPLIT_FROM_ICON, screenId, persistentId, containerId);
-    this.executeSpecialCallback(SCBEventId.START_SPLIT_FROM_ICON, screenId, persistentId, containerId);
   }
 
   /**

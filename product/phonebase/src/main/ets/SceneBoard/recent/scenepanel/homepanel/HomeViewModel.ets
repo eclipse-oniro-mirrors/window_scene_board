@@ -101,6 +101,15 @@ export class HomeViewModel {
     this.cancelBlurAnimation()
   }
 
+  /** 浮窗上滑归位小窗中：回桌面但不触发跟手反悔动效，避免打断归位动画 */
+  public onEnterHomeForFloatNormalize(): void {
+    if (!RecentStateManager.getInstance().isInitState()) {
+      RecentStateManager.getInstance().onInit();
+    }
+    SCBTransitionManager.getInstance().swipeUpBackHomeFromHome(RecentsStyleConstants.DESKTOP_SCALE_MAX);
+    this.cancelBlurAnimation();
+  }
+
   private cancelBlurAnimation(): void {
     animateTo({
       duration: this.blurTransitionInactiveDuration,

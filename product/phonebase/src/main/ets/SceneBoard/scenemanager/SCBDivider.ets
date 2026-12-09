@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Copyright (c) 2026 Hunan OpenValley Digital Industry Development Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -38,6 +38,7 @@ import { SCBSplitManager } from './multiwindow/SCBSplitManager';
 import { DividerStyleConstants, WindowConstants } from '@ohos/commonconstants';
 import { curves } from '@kit.ArkUI';
 import { DeviceHelper } from '@ohos/frameworkwrapper';
+import { SplitLifeCycle } from '@ohos/windowscene/src/main/ets/scene/session/SCBSplitParam';
 
 const TAG = 'SCBDivider';
 const log = LogHelper.getLogHelper(LogDomain.SCB, TAG);
@@ -57,10 +58,17 @@ export struct SCBDivider {
   @Link screenProperty: SCBScreenProperty;
   onGestureChange: Function = (): void => {
   };
+  onOneStepSplitExit?: (containerId?: number) => void;
   beginPrimaryWidth: number = 0;
   beginSecondaryWidth: number = 0;
   beginPrimaryHeight: number = 0;
   beginSecondaryHeight: number = 0;
+  private beginDividerPositionX: number = 0;
+  private beginDividerPositionY: number = 0;
+  private beginPrimaryPosX: string = '0%';
+  private beginPrimaryPosY: string = '0%';
+  private beginPrimSizePct: number = 0;
+  private beginSecSizePct: number = 0;
   private oldOrientation: boolean = this.dividerParam.isUpDownSplit();
   private preOffset: number = 0;
   private isVibration: boolean = false;
@@ -68,6 +76,19 @@ export struct SCBDivider {
   private dragStartDisplayId: number = -1;
   private isAllowSetOffsize: boolean = true;
   private sysSceneSessionTouchable: boolean = true;
+  private isDragHandlingEnabled: boolean = false;
+  private hasEffectiveDrag: boolean = false;
+  private hasEnteredExitZoneThisDrag: boolean = false;
+  private isOneStepRebounding: boolean = false;
+  private lastDragOffsetX: number = 0;
+  private lastDragOffsetY: number = 0;
+  @State private isShowSplitMenu: boolean = false;
+  private static readonly MIN_EFFECTIVE_DRAG_DISTANCE_VP: number = 4;
+  private static readonly EXIT_THRESHOLD_BUFFER_VP: number = 12;
+  private static readonly EXIT_THRESHOLD_HYSTERESIS_VP: number = 8;
+  private static readonly SWAP_DRAG_GUARD_WINDOW_MS: number = 280;
+  private static readonly DRAG_REFRESH_INTERVAL_MS: number = 16;
+  private lastDragRefreshTimeStamp: number = 0;
   private dividerAnimate: TransitionEffect = TransitionEffect.asymmetric(TransitionEffect.opacity(0.0)
     .combine(TransitionEffect.opacity(1.0))
     .animation({ curve: Curve.Sharp, duration: 150 }),
@@ -117,8 +138,52 @@ export struct SCBDivider {
     }
     log.showInfo('onOrientationChanged, isUpDownSplit: ' + isUpDownSplit);
     this.oldOrientation = isUpDownSplit;
+    this.isShowSplitMenu = false;
     this.refreshOverlayScene();
     this.refreshSplitScene();
+  }
+
+  private closeSplitMenu(): void {
+    this.isShowSplitMenu = false;
+  }
+
+  private onDividerTap(): void {
+    if (this.dividerParam.isDividerDragging) {
+      return;
+    }
+    if (this.isDividerInteractionBlocked()) {
+      log.showInfo('swap animating/guard, skip split menu');
+      this.closeSplitMenu();
+      return;
+    }
+    this.isShowSplitMenu = !this.isShowSplitMenu;
+  }
+
+  private swapSplitFromMenu(): void {
+    if (this.isDividerInteractionBlocked()) {
+      this.closeSplitMenu();
+      return;
+    }
+    log.showInfo('swap split from menu');
+    this.closeSplitMenu();
+    SCBSplitManager.getInstance().swapSplitSessions(this.sceneContainerSession, this.screenProperty);
+  }
+
+  @Builder
+  private splitMenuBuilder() {
+    Menu() {
+      // 互换
+      MenuItem({
+        content: this.dividerParam.isUpDownSplit() ?
+          $r('app.string.oh_multiwindow_horizontal_exchange') :
+          $r('app.string.oh_multiwindow_vertical_exchange')
+      })
+        .onClick(() => {
+          this.swapSplitFromMenu();
+        })
+    }
+    .font({ size: 16 })
+    .width(220)
   }
 
   private getSplitWidth(needPrimaryWidth: boolean): number {
@@ -162,6 +227,67 @@ export struct SCBDivider {
     return Number.parseFloat(this.dividerParam.secondary.height) * 0.01 * px2vp(this.screenProperty.height);
   }
 
+  /**
+   * 拖动时更新分屏窗口与分隔线位置，兼容 splitOrderIsNotReverse（置换后 secondary 在左/上）
+   */
+  private updateSplitScenePositionForDrag(offset: number = 0): void {
+    if (this.dividerParam.isUpDownSplit()) {
+      this.updateSplitScenePosYForDrag(offset);
+    } else {
+      this.updateSplitScenePosXForDrag(offset);
+    }
+  }
+
+  private updateSplitScenePosXForDrag(offsetX: number): void {
+    const dividerRatio: number = DividerStyleConstants.DIVIDER_HEIGHT / px2vp(this.screenProperty.width);
+    if (this.sceneContainerSession.isOneStepSplit()) {
+      this.dividerParam.positionX = `${this.beginDividerPositionX + offsetX}`;
+      return;
+    }
+    this.dividerParam.positionX = `${this.getSplitWidth(true)}`;
+    if (this.dividerParam.splitOrderIsNotReverse) {
+      if (this.dividerParam.secondary) {
+        this.dividerParam.secondary.posX =
+          `${(Number.parseFloat(this.dividerParam.primary.width) / 100 + dividerRatio) * 100}%`;
+      }
+    } else {
+      if (this.dividerParam.secondary) {
+        this.dividerParam.secondary.posX = this.dividerParam.needCutOut ?
+          `${this.dividerParam.getAvoidXPct() * 100}%` : '0%';
+      }
+      if (this.dividerParam.primary) {
+        this.dividerParam.primary.posX =
+          `${(Number.parseFloat(this.dividerParam.secondary.width) / 100 + dividerRatio) * 100}%`;
+      }
+    }
+  }
+
+  private updateSplitScenePosYForDrag(offsetY: number): void {
+    const statusbarHeight: number = this.getStatusBarHeight();
+    const dividerRatio: number = DividerStyleConstants.DIVIDER_HEIGHT / px2vp(this.screenProperty.height);
+    if (this.sceneContainerSession.isOneStepSplit()) {
+      this.dividerParam.positionY = `${this.beginDividerPositionY + offsetY}`;
+      return;
+    }
+    this.dividerParam.positionY = `${statusbarHeight + this.getSplitHeight(true)}`;
+    if (this.dividerParam.splitOrderIsNotReverse) {
+      if (this.dividerParam.secondary) {
+        this.dividerParam.secondary.posY = `${(this.dividerParam.statusBarPct
+          + Number.parseFloat(this.dividerParam.primary.height) / 100 + dividerRatio) * 100}%`;
+      }
+    } else {
+      if (this.dividerParam.secondary) {
+        this.dividerParam.secondary.posY = this.dividerParam.needCutOut ?
+          `${(this.dividerParam.getAvoidYPct() + this.dividerParam.containerTranYPct) * 100}%` :
+          `${(this.dividerParam.containerTranYPct + this.dividerParam.statusBarPct) * 100}%`;
+      }
+      if (this.dividerParam.primary) {
+        this.dividerParam.primary.posY = `${(this.dividerParam.statusBarPct
+          + Number.parseFloat(this.dividerParam.secondary.height) / 100 + dividerRatio) * 100}%`;
+      }
+    }
+  }
+
   private updateWidthRatio(isFixed: boolean, type: TypeOfFixed, offsetX: number): void {
     if (isFixed) {
       switch (type) {
@@ -175,10 +301,7 @@ export struct SCBDivider {
             this.dividerParam.setScenePctSize(priMinWidth, height, true);
             const dividerRatio = DividerStyleConstants.DIVIDER_HEIGHT / px2vp(this.screenProperty.width);
             this.dividerParam.setScenePctSize(1 - priMinWidth - dividerRatio, height, false);
-            this.dividerParam.positionX = `${this.getSplitWidth(true)}`;
-            if (this.dividerParam.secondary) {
-              this.dividerParam.secondary.posX = `${(Number.parseFloat(this.dividerParam.primary.width) / 100 + dividerRatio) * 100}%`;
-            }
+            this.updateSplitScenePositionForDrag();
             SCBSplitManager.getInstance().refreshSplitContainer(this.sceneContainerSession, this.screenProperty, true);
           })
           break;
@@ -192,10 +315,7 @@ export struct SCBDivider {
             this.dividerParam.setScenePctSize(secMinWidth, height, false);
             const dividerRatio = DividerStyleConstants.DIVIDER_HEIGHT / px2vp(this.screenProperty.width);
             this.dividerParam.setScenePctSize(1 - secMinWidth - dividerRatio, height, true);
-            this.dividerParam.positionX = `${this.getSplitWidth(true)}`;
-            if (this.dividerParam.secondary) {
-              this.dividerParam.secondary.posX = `${(Number.parseFloat(this.dividerParam.primary.width) / 100 + dividerRatio) * 100}%`;
-            }
+            this.updateSplitScenePositionForDrag();
             SCBSplitManager.getInstance().refreshSplitContainer(this.sceneContainerSession, this.screenProperty, true);
           })
           break;
@@ -212,15 +332,9 @@ export struct SCBDivider {
       const offsetXRatio = offsetX / px2vp(this.screenProperty.width);
       this.dividerParam.setScenePctSize(this.beginPrimaryWidth + offsetXRatio, height, true);
       this.dividerParam.setScenePctSize(this.beginSecondaryWidth - offsetXRatio, height, false);
-      if (this.sceneContainerSession.isOneStepSplit()) {
-        let moveOffset: number = this.dividerParam.calOneStepDefaultTrans(this.screenProperty);
-        this.dividerParam.positionX = `${moveOffset + this.getSplitWidth(true)}`;
-      } else {
-        this.dividerParam.positionX = `${this.getSplitWidth(true)}`;
-      }
-      if (this.dividerParam.secondary) {
-        const dividerRatio = DividerStyleConstants.DIVIDER_HEIGHT / px2vp(this.screenProperty.width);
-        this.dividerParam.secondary.posX = `${(Number.parseFloat(this.dividerParam.primary.width) / 100 + dividerRatio) * 100}%`;
+      this.updateSplitScenePositionForDrag(offsetX);
+      if (!this.shouldThrottleRefreshSplitContainer()) {
+        SCBSplitManager.getInstance().refreshSplitContainer(this.sceneContainerSession, this.screenProperty, false);
       }
       if (!this.sceneContainerSession.isOneStepSplit()) {
         const primaryWidth = Math.floor(this.getSplitWidth(true));
@@ -266,7 +380,6 @@ export struct SCBDivider {
   }
 
   private updateHeightRatio(isFixed: boolean, type: TypeOfFixed, offsetY: number): void {
-    const statusbarHeight = this.getStatusBarHeight();
     if (isFixed) {
       switch (type) {
         case TypeOfFixed.TYPE_PRIMARY_MIN:
@@ -279,12 +392,7 @@ export struct SCBDivider {
             this.dividerParam.setScenePctSize(width, priMinHeight, true);
             this.dividerParam.setScenePctSize(width, this.beginPrimaryHeight +
             this.beginSecondaryHeight - priMinHeight, false);
-            this.dividerParam.positionY = `${statusbarHeight + this.getSplitHeight(true)}`;
-            if (this.dividerParam.secondary) {
-              const dividerRatio = DividerStyleConstants.DIVIDER_HEIGHT / px2vp(this.screenProperty.height);
-              this.dividerParam.secondary.posY = `${(this.dividerParam.statusBarPct
-                + Number.parseFloat(this.dividerParam.primary.height) / 100 + dividerRatio) * 100}%`;
-            }
+            this.updateSplitScenePositionForDrag();
             SCBSplitManager.getInstance().refreshSplitContainer(this.sceneContainerSession, this.screenProperty, true);
           })
           break;
@@ -298,12 +406,7 @@ export struct SCBDivider {
             this.dividerParam.setScenePctSize(width, this.beginPrimaryHeight +
             this.beginSecondaryHeight - secMinHeight, true);
             this.dividerParam.setScenePctSize(width, secMinHeight, false);
-            this.dividerParam.positionY = `${statusbarHeight + this.getSplitHeight(true)}`;
-            if (this.dividerParam.secondary) {
-              const dividerRatio = DividerStyleConstants.DIVIDER_HEIGHT / px2vp(this.screenProperty.height);
-              this.dividerParam.secondary.posY = `${(this.dividerParam.statusBarPct
-                + Number.parseFloat(this.dividerParam.primary.height) / 100 + dividerRatio) * 100}%`;
-            }
+            this.updateSplitScenePositionForDrag();
             SCBSplitManager.getInstance().refreshSplitContainer(this.sceneContainerSession, this.screenProperty, true);
           })
           break;
@@ -320,16 +423,9 @@ export struct SCBDivider {
       const offsetYRatio = offsetY / px2vp(this.screenProperty.height);
       this.dividerParam.setScenePctSize(width, this.beginPrimaryHeight + offsetYRatio, true);
       this.dividerParam.setScenePctSize(width, this.beginSecondaryHeight - offsetYRatio, false);
-      if (this.sceneContainerSession.isOneStepSplit()) {
-        let moveOffset: number = this.dividerParam.calOneStepDefaultTrans(this.screenProperty);
-        this.dividerParam.positionY = `${moveOffset + this.getSplitHeight(true)}`;
-      } else {
-        this.dividerParam.positionY = `${statusbarHeight + this.getSplitHeight(true)}`;
-      }
-      if (this.dividerParam.secondary) {
-        const dividerRatio = DividerStyleConstants.DIVIDER_HEIGHT / px2vp(this.screenProperty.height);
-        this.dividerParam.secondary.posY = `${(this.dividerParam.statusBarPct
-          + Number.parseFloat(this.dividerParam.primary.height) / 100 + dividerRatio) * 100}%`;
+      this.updateSplitScenePositionForDrag(offsetY);
+      if (!this.shouldThrottleRefreshSplitContainer()) {
+        SCBSplitManager.getInstance().refreshSplitContainer(this.sceneContainerSession, this.screenProperty, false);
       }
       if (!this.sceneContainerSession.isOneStepSplit()) {
         const primaryHeight = Math.floor(this.getSplitHeight(true));
@@ -396,12 +492,15 @@ export struct SCBDivider {
   }
 
   private refreshOverlayScene(): boolean {
-    if (!this.isAllowSetOffsize) {
+    const shouldFollowOneStepDivider: boolean =
+      this.sceneContainerSession.isOneStepSplit() && !this.dividerParam.isUpDownSplit();
+    if (!this.isAllowSetOffsize && !shouldFollowOneStepDivider) {
       return true;
     }
-    if (this.lastOffsetX !== vp2px(this.getSplitWidth(true))) {
-      this.sysSceneSession?.session.setOffset(vp2px(this.getSplitWidth(true)), 0);
-      this.lastOffsetX = vp2px(this.getSplitWidth(true));
+    const offsetX: number = shouldFollowOneStepDivider ? vp2px(this.getPositionX()) : vp2px(this.getSplitWidth(true));
+    if (this.lastOffsetX !== offsetX) {
+      this.sysSceneSession?.session.setOffset(offsetX, 0);
+      this.lastOffsetX = offsetX;
     }
     if (this.sysSceneSessionTouchable !== this.sceneContainerSession.isActive) {
       this.sysSceneSessionTouchable = this.sceneContainerSession.isActive;
@@ -411,41 +510,75 @@ export struct SCBDivider {
   }
 
   private processTouchEvent(event: TouchEvent): void {
-    if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
-      this.updateSplitSizeChangeReason(sceneSessionManager.SessionSizeChangeReason.SPLIT_DRAG_END);
-      this.refreshSplitScene();
-    }
     if (event.type === TouchType.Down) {
       this.sceneContainerSession.needRenderSplitBackgroundColor
         .backgroundColor = $r('sys.color.ohos_id_color_background');
     }
   }
 
-  private refreshSplitScene(): void {
-    if (this.dividerParam.isUpDownSplit()) {
-      this.refreshSceneHeight();
-    } else {
-      this.refreshSceneWidth();
+  private getExitThresholdWidthVp(): number {
+    return Math.max(0, StyleConstants.DEFAULT_SPLIT_EXIT_MIN_THRESHOLD_WIDTH -
+      SCBDivider.EXIT_THRESHOLD_BUFFER_VP);
+  }
+
+  private getExitThresholdHeightVp(): number {
+    return Math.max(0, StyleConstants.DEFAULT_SPLIT_EXIT_MIN_THRESHOLD_HEIGHT -
+      SCBDivider.EXIT_THRESHOLD_BUFFER_VP);
+  }
+
+  private getExitRecoverThresholdWidthVp(): number {
+    return this.getExitThresholdWidthVp() + SCBDivider.EXIT_THRESHOLD_HYSTERESIS_VP;
+  }
+
+  private getExitRecoverThresholdHeightVp(): number {
+    return this.getExitThresholdHeightVp() + SCBDivider.EXIT_THRESHOLD_HYSTERESIS_VP;
+  }
+
+  private updateExitZoneStateForCurrentSize(): void {
+    if (this.sceneContainerSession.isOneStepSplit()) {
+      this.hasEnteredExitZoneThisDrag = false;
+      return;
+    }
+    const primarySize = this.dividerParam.isUpDownSplit() ? this.getSplitHeight(true) : this.getSplitWidth(true);
+    const secondarySize = this.dividerParam.isUpDownSplit() ? this.getSplitHeight(false) : this.getSplitWidth(false);
+    const enterThreshold = this.dividerParam.isUpDownSplit() ? this.getExitThresholdHeightVp() : this.getExitThresholdWidthVp();
+    const recoverThreshold = this.dividerParam.isUpDownSplit() ?
+      this.getExitRecoverThresholdHeightVp() : this.getExitRecoverThresholdWidthVp();
+    if (primarySize <= enterThreshold || secondarySize <= enterThreshold) {
+      this.hasEnteredExitZoneThisDrag = true;
+      return;
+    }
+    if (primarySize >= recoverThreshold && secondarySize >= recoverThreshold) {
+      this.hasEnteredExitZoneThisDrag = false;
     }
   }
 
-  private refreshSceneWidth(): void {
+  private refreshSplitScene(allowExitSplit: boolean = true): void {
+    if (this.dividerParam.isUpDownSplit()) {
+      this.refreshSceneHeight(allowExitSplit);
+    } else {
+      this.refreshSceneWidth(allowExitSplit);
+    }
+  }
+
+  private refreshSceneWidth(allowExitSplit: boolean = true): void {
     if (this.sceneContainerSession && this.sceneContainerSession.primarySession &&
     this.sceneContainerSession.secondarySession) {
+      const exitThresholdWidth = this.getExitThresholdWidthVp();
       const primaryWidth = this.getSplitWidth(true);
       const secondaryWidth = this.getSplitWidth(false);
       const primaryModeSession = this.dividerParam.isSplitPrimaryMode ?
         this.sceneContainerSession.primarySession : this.sceneContainerSession.secondarySession;
       const secondaryModeSession = this.dividerParam.isSplitPrimaryMode ?
         this.sceneContainerSession.secondarySession : this.sceneContainerSession.primarySession;
-      if (primaryWidth <= StyleConstants.DEFAULT_SPLIT_EXIT_MIN_THRESHOLD_WIDTH) {
+      if (allowExitSplit && primaryWidth <= exitThresholdWidth) {
         this.exitSplit(secondaryModeSession.persistentId);
-      } else if (secondaryWidth <= StyleConstants.DEFAULT_SPLIT_EXIT_MIN_THRESHOLD_WIDTH) {
+      } else if (allowExitSplit && secondaryWidth <= exitThresholdWidth) {
         this.exitSplit(primaryModeSession.persistentId);
-      } else if (primaryWidth > StyleConstants.DEFAULT_SPLIT_EXIT_MIN_THRESHOLD_WIDTH &&
+      } else if (primaryWidth > exitThresholdWidth &&
         vp2px(primaryWidth) <= this.getMinWidthPx(true)) {
         this.updateWidthRatio(true, TypeOfFixed.TYPE_PRIMARY_MIN, 0);
-      } else if (secondaryWidth > StyleConstants.DEFAULT_SPLIT_EXIT_MIN_THRESHOLD_WIDTH &&
+      } else if (secondaryWidth > exitThresholdWidth &&
         vp2px(secondaryWidth) <= this.getMinWidthPx(false)) {
         this.updateWidthRatio(true, TypeOfFixed.TYPE_PRIMARY_MAX, 0);
       }
@@ -454,23 +587,24 @@ export struct SCBDivider {
     }
   }
 
-  private refreshSceneHeight(): void {
+  private refreshSceneHeight(allowExitSplit: boolean = true): void {
     if (this.sceneContainerSession && this.sceneContainerSession.primarySession &&
     this.sceneContainerSession.secondarySession) {
+      const exitThresholdHeight = this.getExitThresholdHeightVp();
       const primaryHeight = this.getSplitHeight(true);
       const secondaryHeight = this.getSplitHeight(false);
       const primaryModeSession = this.dividerParam.isSplitPrimaryMode ?
         this.sceneContainerSession.primarySession : this.sceneContainerSession.secondarySession;
       const secondaryModeSession = this.dividerParam.isSplitPrimaryMode ?
         this.sceneContainerSession.secondarySession : this.sceneContainerSession.primarySession;
-      if (primaryHeight <= StyleConstants.DEFAULT_SPLIT_EXIT_MIN_THRESHOLD_HEIGHT) {
+      if (allowExitSplit && primaryHeight <= exitThresholdHeight) {
         this.exitSplit(secondaryModeSession.persistentId);
-      } else if (secondaryHeight <= StyleConstants.DEFAULT_SPLIT_EXIT_MIN_THRESHOLD_HEIGHT) {
+      } else if (allowExitSplit && secondaryHeight <= exitThresholdHeight) {
         this.exitSplit(primaryModeSession.persistentId);
-      } else if (primaryHeight > StyleConstants.DEFAULT_SPLIT_EXIT_MIN_THRESHOLD_HEIGHT &&
+      } else if (primaryHeight > exitThresholdHeight &&
         vp2px(primaryHeight) <= this.getMinHeightPx(true)) {
         this.updateHeightRatio(true, TypeOfFixed.TYPE_PRIMARY_MIN, 0);
-      } else if (secondaryHeight > StyleConstants.DEFAULT_SPLIT_EXIT_MIN_THRESHOLD_HEIGHT &&
+      } else if (secondaryHeight > exitThresholdHeight &&
         vp2px(secondaryHeight) <= this.getMinHeightPx(false)) {
         this.updateHeightRatio(true, TypeOfFixed.TYPE_PRIMARY_MAX, 0);
       }
@@ -519,6 +653,8 @@ export struct SCBDivider {
   }
 
   aboutToDisappear() {
+    this.isOneStepRebounding = false;
+    this.isDragHandlingEnabled = false;
     if (!this.sysSceneSession) {
       return;
     }
@@ -538,6 +674,20 @@ export struct SCBDivider {
   }
 
   private onActionStart(event: GestureEvent): void {
+    this.closeSplitMenu();
+    if (!this.sceneContainerSession?.isSplit) {
+      this.isDragHandlingEnabled = false;
+      return;
+    }
+    if (this.isDividerInteractionBlocked()) {
+      this.isDragHandlingEnabled = false;
+      return;
+    }
+    this.isDragHandlingEnabled = true;
+    this.hasEffectiveDrag = false;
+    this.hasEnteredExitZoneThisDrag = false;
+    this.lastDragOffsetX = 0;
+    this.lastDragOffsetY = 0;
     this.dividerParam.isDividerDragging = true;
     this.gestureRecord.recordCurGesture(GestureNavigationState.START, event);
 
@@ -554,6 +704,12 @@ export struct SCBDivider {
       this.dividerParam.primary.height : this.dividerParam.secondary.height) / 100;
     this.beginSecondaryHeight = Number.parseFloat(this.dividerParam.isSplitPrimaryMode ?
       this.dividerParam.secondary.height : this.dividerParam.primary.height) / 100;
+    this.beginDividerPositionX = this.getPositionX();
+    this.beginDividerPositionY = this.getPositionY();
+    this.beginPrimaryPosX = this.dividerParam.primary.posX;
+    this.beginPrimaryPosY = this.dividerParam.primary.posY;
+    this.beginPrimSizePct = this.dividerParam.primSizePct;
+    this.beginSecSizePct = this.dividerParam.secSizePct;
     if (this.sceneContainerSession.primarySession && this.sceneContainerSession.secondarySession) {
       this.refreshOverlayScene();
     }
@@ -573,16 +729,27 @@ export struct SCBDivider {
   }
 
   private onActionUpdate(event: GestureEvent): void {
+    if (!this.isDragHandlingEnabled) {
+      return;
+    }
     log.showInfo(`onActionUpdate`);
     this.gestureRecord.recordCurGesture(GestureNavigationState.UPDATE, event);
     this.isAllowSetOffsize = false;
     this.updateSplitSizeChangeReason(sceneSessionManager.SessionSizeChangeReason.SPLIT_DRAG);
     this.dividerParam.enableUseBlurStandIn(true);
-    if (this.dividerParam.isUpDownSplit()) {
-      this.updateHeightRatio(false, TypeOfFixed.TYPE_UNDEFINED, (this.getOffset(event).y as number));
-    } else {
-      this.updateWidthRatio(false, TypeOfFixed.TYPE_UNDEFINED, (this.getOffset(event).x as number));
+    const offset = this.getOffset(event);
+    this.lastDragOffsetX = offset.x as number;
+    this.lastDragOffsetY = offset.y as number;
+    if (!this.hasEffectiveDrag) {
+      const axisOffset = this.dividerParam.isUpDownSplit() ? Math.abs(offset.y as number) : Math.abs(offset.x as number);
+      this.hasEffectiveDrag = axisOffset >= SCBDivider.MIN_EFFECTIVE_DRAG_DISTANCE_VP;
     }
+    if (this.dividerParam.isUpDownSplit()) {
+      this.updateHeightRatio(false, TypeOfFixed.TYPE_UNDEFINED, (offset.y as number));
+    } else {
+      this.updateWidthRatio(false, TypeOfFixed.TYPE_UNDEFINED, (offset.x as number));
+    }
+    this.updateExitZoneStateForCurrentSize();
   }
 
   private updateSplitSizeChangeReason(reason: sceneSessionManager.SessionSizeChangeReason): void {
@@ -615,61 +782,121 @@ export struct SCBDivider {
   }
 
   private onActionCancel(): void {
+    if (!this.isDragHandlingEnabled) {
+      return;
+    }
     this.gestureRecord.recordCurGesture(GestureNavigationState.CANCEL);
-    this.stopDrag();
+    this.stopDrag(false);
   }
 
-  private onActionEnd(): void {
+  private onActionEnd(event?: GestureEvent): void {
+    if (!this.isDragHandlingEnabled) {
+      return;
+    }
+    if (event) {
+      const offset = this.getOffset(event);
+      this.lastDragOffsetX = offset.x as number;
+      this.lastDragOffsetY = offset.y as number;
+    }
     this.gestureRecord.recordCurGesture(GestureNavigationState.END);
     this.stopDrag();
   }
 
-  private stopDrag() {
+  private shouldThrottleRefreshSplitContainer(): boolean {
+    const now: number = Date.now();
+    if (now - this.lastDragRefreshTimeStamp < SCBDivider.DRAG_REFRESH_INTERVAL_MS) {
+      return true;
+    }
+    this.lastDragRefreshTimeStamp = now;
+    return false;
+  }
+
+  private isDividerInteractionBlocked(): boolean {
+    return this.sceneContainerSession.splitParam.getLifeCycle() === SplitLifeCycle.EXIT_SPLIT_TO_ONESTEP ||
+      this.isOneStepRebounding || SCBSplitManager.getInstance().checkIsSwapSplitAnimating() ||
+      SCBSplitManager.getInstance().isSwapSplitInGuardWindow(SCBDivider.SWAP_DRAG_GUARD_WINDOW_MS);
+  }
+
+  private stopDrag(commitOneStepDrag: boolean = true) {
     this.isAllowSetOffsize = true;
     if (this.sceneContainerSession.primarySession && this.sceneContainerSession.secondarySession) {
       this.refreshOverlayScene();
     }
+    const hadEffectiveDrag: boolean = this.hasEffectiveDrag;
+    const wasOneStepSplit: boolean = this.sceneContainerSession.isOneStepSplit();
     this.dividerParam.isDividerDragging = false;
-    this.dividerParam.enableUseBlurStandIn(false);
-    if (this.dividerParam.isUpDownSplit() ) {
-      this.dividerParam.setFirstScenePct(Number.parseFloat(this.dividerParam.primary.height) * 0.01);
-      this.dividerParam.setSecondScenePct(Number.parseFloat(this.dividerParam.secondary.height) * 0.01);
-    } else {
-      this.dividerParam.setFirstScenePct(Number.parseFloat(this.dividerParam.primary.width) * 0.01);
-      this.dividerParam.setSecondScenePct(Number.parseFloat(this.dividerParam.secondary.width) * 0.01);
+    this.updateSplitSizeChangeReason(sceneSessionManager.SessionSizeChangeReason.SPLIT_DRAG_END);
+    if (this.hasEffectiveDrag && !wasOneStepSplit) {
+      this.refreshSplitScene(this.hasEnteredExitZoneThisDrag);
+      this.dividerParam.syncSizePctFromSceneParam();
+      SCBSplitManager.getInstance().refreshSplitContainer(this.sceneContainerSession, this.screenProperty, true);
+      SCBSplitManager.getInstance().notifySplitLayoutChangedAfterEffectiveDrag(this.sceneContainerSession);
     }
-    SCBSplitManager.getInstance().refreshSplitContainer(this.sceneContainerSession, this.screenProperty, true);
+    this.dividerParam.enableUseBlurStandIn(false);
     this.preOffset = 0;
     this.isVibration = false;
-    if (this.sceneContainerSession.isOneStepSplit()) {
-      const positionDivider = this.dividerParam.isUpDownSplit() ? Number.parseFloat(this.dividerParam.positionY) : Number.parseFloat(this.dividerParam.positionX);
-      const minHeight = this.dividerParam.isUpDownSplit() ? this.dividerParam.primary.minHeight : this.dividerParam.primary.minWidth;
-      if (positionDivider >= minHeight) {
-        if (!this.sceneContainerSession.primarySession && this.sceneContainerSession.secondarySession) {
-          const sessionIdTemp: number | undefined = this.sceneContainerSession.secondarySession.session.persistentId;
-          log.showInfo(`exit split, primarySession is null`);
-          this.exitSplit(sessionIdTemp);
-        } else if (this.sceneContainerSession.primarySession && !this.sceneContainerSession.secondarySession) {
-          const sessionIdTemp: number | undefined = this.sceneContainerSession.primarySession.session.persistentId;
-          log.showInfo(`exit split, secondarySession is null`);
-          this.exitSplit(sessionIdTemp);
-        }
-      } else {
-        animateToImmediately({
-          curve: curves.springMotion(0.55, 0.85),
-          delay: 400,
-          onFinish: () => {
-            log.showInfo('one step split end');
-            SCBSplitManager.getInstance().refreshSplitContainer(this.sceneContainerSession, this.sceneContainerSession.screenProperty);
-          }
-        }, () => {
-          let oneStepTrans: number = this.dividerParam.calOneStepDefaultTrans(this.sceneContainerSession.screenProperty);
-          log.showInfo(`reenter oneStep:oneStepTrans=${oneStepTrans}`);
-          this.dividerParam.setOneStepDefaultPos(oneStepTrans, this.sceneContainerSession.screenProperty);
-          this.dividerParam.notifyPositionChange();
-        })
-      }
+    this.isDragHandlingEnabled = false;
+    this.hasEffectiveDrag = false;
+    this.hasEnteredExitZoneThisDrag = false;
+    if (wasOneStepSplit) {
+      this.handleOneStepStopDrag(commitOneStepDrag && hadEffectiveDrag);
     }
+  }
+
+  private handleOneStepStopDrag(hadEffectiveDrag: boolean): void {
+    const isUpDownSplit = this.dividerParam.isUpDownSplit();
+    const dragOffset = isUpDownSplit ? this.lastDragOffsetY : this.lastDragOffsetX;
+    const isExitDrag: boolean = hadEffectiveDrag && dragOffset <= -SCBDivider.MIN_EFFECTIVE_DRAG_DISTANCE_VP;
+    const isExpandDrag: boolean = hadEffectiveDrag && dragOffset >= SCBDivider.MIN_EFFECTIVE_DRAG_DISTANCE_VP;
+    const positionDivider: number = isUpDownSplit ? this.getPositionY() : this.getPositionX();
+    const expandThreshold: number = isUpDownSplit ?
+      this.dividerParam.primary.minHeight : this.dividerParam.primary.minWidth;
+    const shouldExpandOneStep: boolean = isExpandDrag && positionDivider >= expandThreshold;
+    log.showInfo(`handleOneStepStopDrag offset:${dragOffset} position:${positionDivider}` +
+      ` threshold:${expandThreshold} effective:${hadEffectiveDrag}` +
+      ` exit:${isExitDrag} expand:${shouldExpandOneStep}`);
+    if (isExitDrag && this.onOneStepSplitExit) {
+      this.onOneStepSplitExit(this.sceneContainerSession.containerId);
+      return;
+    }
+    if (shouldExpandOneStep) {
+      if (!this.sceneContainerSession.primarySession && this.sceneContainerSession.secondarySession) {
+        const sessionIdTemp: number | undefined = this.sceneContainerSession.secondarySession.session.persistentId;
+        log.showInfo(`expand split, primarySession is null`);
+        this.exitSplit(sessionIdTemp);
+      } else if (this.sceneContainerSession.primarySession && !this.sceneContainerSession.secondarySession) {
+        const sessionIdTemp: number | undefined = this.sceneContainerSession.primarySession.session.persistentId;
+        log.showInfo(`expand split, secondarySession is null`);
+        this.exitSplit(sessionIdTemp);
+      }
+      return;
+    }
+    this.isOneStepRebounding = true;
+    animateToImmediately({
+      curve: curves.springMotion(0.55, 0.85),
+      delay: 0,
+      onFinish: () => {
+        log.showInfo('one step split end');
+        const oneStepTrans: number =
+          this.dividerParam.calOneStepDefaultTrans(this.sceneContainerSession.screenProperty);
+        this.dividerParam.setOneStepDefaultPos(oneStepTrans, this.sceneContainerSession.screenProperty);
+        this.dividerParam.notifyPositionChange();
+        SCBSplitManager.getInstance()
+          .refreshSplitContainer(this.sceneContainerSession, this.sceneContainerSession.screenProperty);
+        this.refreshOverlayScene();
+        this.isOneStepRebounding = false;
+      }
+    }, () => {
+      this.dividerParam.setScenePctSize(this.beginPrimaryWidth, this.beginPrimaryHeight, true);
+      this.dividerParam.setScenePctSize(this.beginSecondaryWidth, this.beginSecondaryHeight, false);
+      this.dividerParam.primSizePct = this.beginPrimSizePct;
+      this.dividerParam.secSizePct = this.beginSecSizePct;
+      this.dividerParam.primary.posX = this.beginPrimaryPosX;
+      this.dividerParam.primary.posY = this.beginPrimaryPosY;
+      this.dividerParam.positionX = `${this.beginDividerPositionX}`;
+      this.dividerParam.positionY = `${this.beginDividerPositionY}`;
+      this.dividerParam.notifyPositionChange();
+    })
   }
 
   private onDividerHover(isHover: boolean, event: HoverEvent, persistentId: number): void {
@@ -790,12 +1017,13 @@ export struct SCBDivider {
                 .onTouch((event: TouchEvent) => {
                   this.processTouchEvent(event);
                 })
-                .gesture(PanGesture({ distance: 1 })
-                  .onActionStart((event: GestureEvent) => this.onActionStart(event))
-                  .onActionUpdate((event: GestureEvent) => this.onActionUpdate(event))
-                  .onActionCancel(() => this.onActionCancel())
-                  .onActionEnd((event: GestureEvent) => this.onActionEnd())
-                )
+                .gesture(GestureGroup(GestureMode.Exclusive,
+                  PanGesture({ distance: 1 })
+                    .onActionStart((event: GestureEvent) => this.onActionStart(event))
+                    .onActionUpdate((event: GestureEvent) => this.onActionUpdate(event))
+                    .onActionCancel(() => this.onActionCancel())
+                    .onActionEnd((event: GestureEvent) => this.onActionEnd(event))
+                ))
                 .onHover((isHover: boolean, event: HoverEvent) => {
                   this.onDividerHover(isHover, event, this.dividerButtonSession?.session?.persistentId);
                 })
@@ -828,14 +1056,27 @@ export struct SCBDivider {
               .onTouch((event: TouchEvent) => {
                 this.processTouchEvent(event);
               })
-              .gesture(PanGesture({ distance: 1 })
-                .onActionStart((event: GestureEvent) => this.onActionStart(event))
-                .onActionUpdate((event: GestureEvent) => this.onActionUpdate(event))
-                .onActionCancel(() => this.onActionCancel())
-                .onActionEnd((event: GestureEvent) => this.onActionEnd())
-              )
+              .gesture(GestureGroup(GestureMode.Exclusive,
+                PanGesture({ distance: 1 })
+                  .onActionStart((event: GestureEvent) => this.onActionStart(event))
+                  .onActionUpdate((event: GestureEvent) => this.onActionUpdate(event))
+                  .onActionCancel(() => this.onActionCancel())
+                  .onActionEnd((event: GestureEvent) => this.onActionEnd(event)),
+                TapGesture({ count: 1 })
+                  .onAction(() => {
+                    this.onDividerTap();
+                  })
+              ))
               .onHover((isHover: boolean, event: HoverEvent) => {
                 this.onDividerHover(isHover, event, this.dividerButtonSession?.session?.persistentId);
+              })
+              .bindContextMenu(this.isShowSplitMenu, this.splitMenuBuilder, {
+                offset:this.getDividerPosition(),
+                enableArrow:true,
+                arrowOffset:5,
+                placement: this.dividerParam.isUpDownSplit() ? Placement.Bottom : Placement.Right,
+                onDisappear: () => this.closeSplitMenu(),
+                modalMode: ModalMode.TARGET_WINDOW
               })
             }
           }.width('100%')

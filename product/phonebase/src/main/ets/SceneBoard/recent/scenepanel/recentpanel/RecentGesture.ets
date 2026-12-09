@@ -41,6 +41,7 @@ import systemparameter from '@ohos.systemParameterEnhance';
 import { GestureHelper } from '../common/GestureHelper';
 import { recentRuntimeInstance } from './RecentRuntimeModel';
 import { RecentLayoutManager } from '../../common/RecentLayoutManager';
+import { RecentLayoutCalculatorFactory } from '../../common/RecentLayoutCalculatorFactory';
 import performanceMonitor from '@ohos.arkui.performanceMonitor';
 import { ContainerBuilder, ContainerBuilderConfig } from '../../common/ContainerBuild';
 import { RecentForegroundBlurAniMgr } from './RecentForegroundBlurAniMgr';
@@ -95,6 +96,79 @@ export class RecentGesture {
 
   private createAnimations(): void {
     this.createRestoreMoveUpAnimation();
+  }
+
+  /** 删卡补位：末尾小窗不参与右边界计算 */
+  private getDeleteFillRightBoundaryIndex(): number {
+    let right = recentRuntimeInstance.rightBoundaryIndex;
+    if (recentRuntimeInstance.notRemovingSessionList[right]?.isFloat) {
+      return Math.max(recentRuntimeInstance.leftBoundaryIndex, right - 1);
+    }
+    return right;
+  }
+
+  /** 删卡补位：有效列表长度（不含末尾小窗） */
+  public getDeleteFillListLength(listLen: number): number {
+    if (listLen > 0 && recentRuntimeInstance.notRemovingSessionList[listLen - 1]?.isFloat) {
+      return listLen - 1;
+    }
+    return listLen;
+  }
+
+  /** 删除居中/末尾小窗时，将 autoCenterColumn 回退到剩余全屏卡 */
+  private correctAutoCenterColumnWhenDeletingFloat(deleteIdx: number, sessionList: SCBSceneContainerSession[]): void {
+    if (recentRuntimeInstance.autoCenterColumn !== deleteIdx) {
+      return;
+    }
+    for (let i = deleteIdx - 1; i >= recentRuntimeInstance.leftBoundaryIndex; i--) {
+      if (sessionList[i] && !sessionList[i].isFloat) {
+        recentRuntimeInstance.autoCenterColumn = i;
+        return;
+      }
+    }
+  }
+
+  /**
+   * 删末尾小窗后仅剩 1 张全屏卡：按有效列表（不含小窗）重算 pos/scroll，避免沿用含小窗的右边界导致只补到中间列
+   */
+  public prepareTrailingFloatDeleteLeavingOneFullscreen(sessionList: SCBSceneContainerSession[], deleteIdx: number,
+    fillingContainers: SCBSceneContainerSessionArray): number {
+    let fillListLen = this.getDeleteFillListLength(sessionList.length);
+    let screenProperty = this.panelManager.getScreenProperty();
+    let recentCardWidthAndSpace = RecentLayoutManager.getWidthAndSpace(screenProperty);
+    let centerColumnBeforeDelete = recentRuntimeInstance.autoCenterColumn;
+    let reason = 'prepareTrailingFloatDelete';
+    let isMultiRow = recentLayoutConfigInstance.isNeedMultiRowLayout();
+    this.correctAutoCenterColumnWhenDeletingFloat(deleteIdx, sessionList);
+    for (let i = deleteIdx - 1; i >= recentRuntimeInstance.leftBoundaryIndex; i--) {
+      let containerSession = sessionList[i];
+      if (!containerSession || containerSession.isFloat) {
+        continue;
+      }
+      let nameForDfx = containerSession.getName();
+      let targetPosX: number;
+      let initTranslateY: number;
+      if (!isMultiRow) {
+        targetPosX = (i - recentRuntimeInstance.leftBoundaryIndex) * recentCardWidthAndSpace;
+        initTranslateY = RecentLayoutManager.getSingleRowInitTranslateY(screenProperty);
+      } else {
+        targetPosX = RecentLayoutManager.getPositionX(0, 0, 1, screenProperty);
+        let multiPositions = RecentLayoutManager.getMultiPositions(1);
+        initTranslateY = RecentLayoutManager.getMultiRowTranslateY(1, 0, multiPositions, screenProperty);
+      }
+      containerSession.needRenderPos.setPosXWithDfx(targetPosX, TAG, reason, nameForDfx);
+      // 仅当全屏卡在居中列左侧时需补位平移；居中列本身不强行加偏移，避免动效方向错误
+      if (i < centerColumnBeforeDelete) {
+        let newTranslateX = containerSession.needRenderTranslate.translateX - recentCardWidthAndSpace;
+        containerSession.needRenderTranslate.setTranslateXWithDfx(newTranslateX, TAG, reason, nameForDfx);
+      }
+      containerSession.needRenderTranslate.setTranslateYWithDfx(initTranslateY, TAG, reason, nameForDfx);
+      containerSession.needRenderVisibility.setVisibilityWithDfx(true, TAG, reason, nameForDfx);
+      fillingContainers.push(containerSession);
+    }
+    let recentLayoutCalculator = RecentLayoutCalculatorFactory.getRecentLayoutCalculatorInstance(this.panelManager);
+    let totalColumn = Math.max(0, fillListLen - recentRuntimeInstance.leftBoundaryIndex - 1);
+    return recentLayoutCalculator.getEnterRecentTargetOffsetX(0, totalColumn, true);
   }
 
   // 初始化部分基础值
@@ -540,7 +614,7 @@ export class RecentGesture {
   public initParamForMultiRow(index: number, currentOffsetX: number, totalList: SCBSceneContainerSessionArray) {
     let curColumn: number = recentRuntimeInstance.autoCenterColumn;
     this.initGestureValue(
-      recentRuntimeInstance.notRemovingSessionList.length,
+      this.getDeleteFillListLength(recentRuntimeInstance.notRemovingSessionList.length),
       curColumn, currentOffsetX);
     this.updateGestureValue(totalList);
     this.setContainerFillDirection(curColumn, currentOffsetX, index, totalList[index]?.isFloat);
@@ -923,7 +997,7 @@ export class RecentGesture {
     let len = recentRuntimeInstance.notRemovingSessionList.length;
     for (let i = leftIndex; i <= rightIndex + 1 && i < len; i++) {
       let containerSession = recentRuntimeInstance.notRemovingSessionList[i];
-      if (!containerSession) {
+      if (!containerSession || containerSession.isFloat) {
         continue;
       }
       containerSession.needRenderTranslate.setTranslateXWithDfx(0, TAG, 'playAnimationForFillingContainers',
@@ -944,7 +1018,7 @@ export class RecentGesture {
     let rightIndex = Math.min(centerIndex + 2, recentRuntimeInstance.rightBoundaryIndex);
     for (let i = leftIndex; i <= rightIndex; i++) {
       let containerSession = recentRuntimeInstance.notRemovingSessionList[i];
-      if (!containerSession) {
+      if (!containerSession || containerSession.isFloat) {
         continue;
       }
       containerSession.needRenderTranslate.setTranslateXWithDfx(0, TAG, 'playAnimationForFillingContainers',
@@ -1005,14 +1079,15 @@ export class RecentGesture {
       return newOffsetX;
     }
     let containerListLen = isNotRemovingSessionList.length;
-    if (recentRuntimeInstance.rightBoundaryIndex - recentRuntimeInstance.leftBoundaryIndex <= 4) {
+    let fillListLen = this.getDeleteFillListLength(containerListLen);
+    if (this.getDeleteFillRightBoundaryIndex() - recentRuntimeInstance.leftBoundaryIndex <= 4) {
       newOffsetX = 0;
     }
     newOffsetX = Math.max(newOffsetX, 0);
     let crossAnimationSceneSession =
       this.updateMultiRowContainerRightFill(isNotRemovingSessionList, index, curOffsetX, fillingContainers, newOffsetX);
     this.otherContainerAnimationWhenDeleteFromRecentMultiRow(
-      crossAnimationSceneSession, containerListLen - recentRuntimeInstance.leftBoundaryIndex - 1,
+      crossAnimationSceneSession, fillListLen - recentRuntimeInstance.leftBoundaryIndex - 1,
       index - recentRuntimeInstance.leftBoundaryIndex);
     return newOffsetX;
   }
@@ -1021,13 +1096,14 @@ export class RecentGesture {
     index: number, curOffsetX: number, fillingContainers: SCBSceneContainerSessionArray): number {
     let screenProperty = this.panelManager.getScreenProperty();
     let containerListLen = isNotRemovingSessionList.length;
+    let fillListLen = this.getDeleteFillListLength(containerListLen);
     let newOffsetX = 0;
     if (!fillingContainers) {
       return newOffsetX;
     }
     // 计算newOffsetX值
-    if ((containerListLen - recentRuntimeInstance.leftBoundaryIndex) % 2 == 1 &&
-      (containerListLen - recentRuntimeInstance.leftBoundaryIndex) > 3) {
+    if ((fillListLen - recentRuntimeInstance.leftBoundaryIndex) % 2 == 1 &&
+      (fillListLen - recentRuntimeInstance.leftBoundaryIndex) > 3) {
       newOffsetX = curOffsetX - RecentLayoutManager.getWidthAndSpace(screenProperty);
     } else {
       newOffsetX = curOffsetX;
@@ -1037,7 +1113,7 @@ export class RecentGesture {
       newOffsetX);
     fillingContainers.reverse();
     this.otherContainerAnimationWhenDeleteFromRecentMultiRow(
-      fillingContainers, containerListLen - recentRuntimeInstance.leftBoundaryIndex - 1,
+      fillingContainers, fillListLen - recentRuntimeInstance.leftBoundaryIndex - 1,
       index - recentRuntimeInstance.leftBoundaryIndex);
     return newOffsetX;
   }
@@ -1049,6 +1125,9 @@ export class RecentGesture {
     // 遍历被删小卡片左边所有小卡片，做交叉动效
     for (let i: number = recentRuntimeInstance.leftBoundaryIndex; i < index; i++) {
       let containerSession: SCBSceneContainerSession = isNotRemovingSessionList[i];
+      if (!containerSession || containerSession.isFloat) {
+        continue;
+      }
       let originalPosX: number = containerSession.needRenderPos.posX;
       let targetPosX: number = this.getPositionXIsDeleting(i);
       animateTo({ duration: 0 }, () => {
@@ -1060,11 +1139,15 @@ export class RecentGesture {
       })
       crossAnimationSceneSession.push(containerSession);
     }
-    let leftIndex = recentRuntimeInstance.rightBoundaryIndex -
+    let leftIndex = this.getDeleteFillRightBoundaryIndex() -
     recentRuntimeInstance.leftBoundaryIndex <= 4 ? index + 1 : index;
     // 遍历被删小卡片右边做平移动效的小卡片
-    for (let i: number = leftIndex; i <= recentRuntimeInstance.rightBoundaryIndex; i++) {
+    let fillRightBoundary = this.getDeleteFillRightBoundaryIndex();
+    for (let i: number = leftIndex; i <= fillRightBoundary; i++) {
       let containerSession: SCBSceneContainerSession = isNotRemovingSessionList[i];
+      if (!containerSession || containerSession.isFloat) {
+        continue;
+      }
       let originalPosX: number = containerSession.needRenderPos.posX;
       let targetPosX: number = this.getPositionXIsDeleting(i - 1);
       animateTo({ duration: 0 }, () => {
@@ -1086,7 +1169,7 @@ export class RecentGesture {
     curOffsetX: number,
     newOffsetX: number): void {
     // 处理三列转为两列的position变化的特殊情况
-    if (recentRuntimeInstance.rightBoundaryIndex - recentRuntimeInstance.leftBoundaryIndex === 4 &&
+    if (this.getDeleteFillRightBoundaryIndex() - recentRuntimeInstance.leftBoundaryIndex === 4 &&
       curOffsetX !== 0) {
       let containerSession: SCBSceneContainerSession = isNotRemovingSessionList[index];
       if (containerSession) {
@@ -1108,6 +1191,9 @@ export class RecentGesture {
     let leftIndex = recentRuntimeInstance.containerCountsShowInRecent <= 5 ? index + 1 : index;
     for (let i: number = leftIndex; i < containerListLen; i++) {
       let containerSession = isNotRemovingSessionList[i];
+      if (!containerSession || containerSession.isFloat) {
+        continue;
+      }
       let deletedPosX: number = this.getPositionXIsDeleting(i - 1);
       containerSession.needRenderPos.setPosXWithDfx(deletedPosX, TAG, 'deleteSceneContainerFromRecentWithAnimation',
         containerSession.getName());
@@ -1116,7 +1202,7 @@ export class RecentGesture {
     for (let animIndex: number = index - 1; animIndex >= index - this.actualAnimationLength &&
       animIndex >= recentRuntimeInstance.leftBoundaryIndex; animIndex--) {
       let containerSession = isNotRemovingSessionList[animIndex];
-      if (containerSession) {
+      if (containerSession && !containerSession.isFloat) {
         let animPosX: number = containerSession.needRenderPos.posX;
         let deletedPosX: number = this.getPositionXIsDeleting(animIndex);
         animateTo({ duration: 0 }, () => {
@@ -1139,7 +1225,7 @@ export class RecentGesture {
     for (let stableIndex = index - this.actualAnimationLength - 1;
       stableIndex >= recentRuntimeInstance.leftBoundaryIndex; stableIndex--) {
       let stableContainerSession = isNotRemovingSessionList[stableIndex];
-      if (stableContainerSession) {
+      if (stableContainerSession && !stableContainerSession.isFloat) {
         let deletedPosX: number = this.getPositionXIsDeleting(stableIndex);
         stableContainerSession.needRenderPos.setPosXWithDfx(deletedPosX, TAG,
           'deleteSceneContainerFromRecentWithAnimation', stableContainerSession.getName());
@@ -1195,11 +1281,17 @@ export class RecentGesture {
     let initTranslateY = RecentLayoutManager.getSingleRowInitTranslateY(screenProperty);
     let reason = 'otherContainerFilling';
     for (let i = listLen - 1; i >= deleteIdx; i--) {
+      if (sessionList[i]?.isFloat) {
+        continue;
+      }
       sessionList[i].needRenderPos.setPosXWithDfx(recentRuntimeInstance.getRelativeColumn(i - 1) *
         recentCardWidthAndSpace, TAG, reason, sessionList[i].getName());
     }
     for (let i = deleteIdx - 1; i >= deleteIdx - fillingNum && i >= recentRuntimeInstance.leftBoundaryIndex; i--) {
       let containerSession = sessionList[i];
+      if (!containerSession || containerSession.isFloat) {
+        continue;
+      }
       let nameForDfx = containerSession.getName();
       containerSession.needRenderPos.setPosXWithDfx(recentRuntimeInstance.getRelativeColumn(i) *
         recentCardWidthAndSpace, TAG, reason, nameForDfx);
@@ -1218,6 +1310,9 @@ export class RecentGesture {
     let recentCardWidthAndSpace = RecentLayoutManager.getWidthAndSpace(screenProperty);
     let reason = 'otherContainerFilling';
     for (let i = listLen - 1; i >= deleteIdx; i--) {
+      if (sessionList[i]?.isFloat) {
+        continue;
+      }
       sessionList[i].needRenderPos.setPosXWithDfx(recentRuntimeInstance.getRelativeColumn(i - 1) *
         recentCardWidthAndSpace, TAG, reason, sessionList[i].getName());
     }
@@ -1234,6 +1329,9 @@ export class RecentGesture {
     let reason = 'otherContainerFilling';
     for (let i = deleteIdx + 1; i < listLen; i++) {
       let containerSession = sessionList[i];
+      if (!containerSession || containerSession.isFloat) {
+        continue;
+      }
       let nameForDfx = containerSession.getName();
       containerSession.needRenderPos.setPosXWithDfx(recentRuntimeInstance.getRelativeColumn(i - 1) *
         recentCardWidthAndSpace, TAG, reason, nameForDfx);
@@ -1255,8 +1353,12 @@ export class RecentGesture {
     let multiRowPadding = RecentLayoutManager.getMultiRowPadding(screenProperty);
     let columnIndex =
       Math.max(this.getMultiRowColumnInDeleting(index - recentRuntimeInstance.leftBoundaryIndex), 0);
-    let relativeRightColumn = this.getMultiRowColumnInDeleting(
-      recentRuntimeInstance.rightBoundaryIndex - recentRuntimeInstance.leftBoundaryIndex - 1);
+    let deleteFillRight = this.getDeleteFillRightBoundaryIndex();
+    let relativeRightIndex = deleteFillRight - recentRuntimeInstance.leftBoundaryIndex;
+    if (deleteFillRight === recentRuntimeInstance.rightBoundaryIndex) {
+      relativeRightIndex -= 1;
+    }
+    let relativeRightColumn = this.getMultiRowColumnInDeleting(relativeRightIndex);
     if (relativeRightColumn === 0 || relativeRightColumn === 1) {
       return (columnIndex + 1 - relativeRightColumn) * taskWidth - (widthSpace - multiRowPadding) + 1;
     }

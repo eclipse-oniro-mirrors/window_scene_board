@@ -214,10 +214,7 @@ export class ZoomFollowingFromApp extends FSMState {
       return true;
     });
     let transition = FSMTransition.builder(event, this.myFsm.getState(ScenePanelStates.STATE_HOME_IDLE), () => {
-      if (oneStepStateManagerInstance.isEnter()) {
-        return true;
-      }
-      return false;
+      return oneStepStateManagerInstance.isEnterHomeByOneStep();
     });
     this.addTransition(transition);
   }

@@ -278,8 +278,8 @@ export class RecentTitleViewModel {
     let isFloat = session.isFloat;
     let height = isFloat ? session.height.getVp() : px2vp(property.height);
     let width = isFloat ? session.width.getVp() : px2vp(property.width);
-    let offsetX = width * (1 - scale.scaleX) / 2;
-    let offsetY = height * (1 - scale.scaleY) / 2;
+    let offsetX = width * (1 - scale.scaleX) * RecentTitleViewModel.getScaleCenterRatio(scale.centerX);
+    let offsetY = height * (1 - scale.scaleY) * RecentTitleViewModel.getScaleCenterRatio(scale.centerY);
     offsetY -= RecentsStyleConfig.getInstance().mAppIconSize;
     offsetY -= RecentStyle.VERTICAL_RECENT_TILE_BOTTOM_MARGIN;
 
@@ -287,6 +287,14 @@ export class RecentTitleViewModel {
       x: pos.posX + offsetX,
       y: pos.posY + offsetY
     };
+  }
+
+  private static getScaleCenterRatio(center: number | string): number {
+    if (typeof center === 'number') {
+      return center;
+    }
+    const percentage = Number.parseFloat(center);
+    return Number.isNaN(percentage) ? 0.5 : percentage / 100;
   }
 
   public static getTitleId(tag: string, primaryAppInfo: AppItemInfo | null,
