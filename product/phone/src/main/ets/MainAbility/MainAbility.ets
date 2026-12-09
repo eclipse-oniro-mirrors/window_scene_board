@@ -552,6 +552,9 @@ export default class MainAbility extends ServiceExtensionAbility {
     // Enable create float window.
     SCBSceneSessionManager.getInstance().supportCreateFloatWindow();
 
+    // 开启悬浮球能力（仅手机支持）
+    sceneSessionManager.applyFeatureConfig({ 'supportCreateFloatingBall': 'true' });
+
     if (want && want.parameters && want.parameters[FormConstants.RECOVERY_PARAM]) {
       SCBSceneSessionManager.getInstance().isAbnormalRecovery = true;
     }
