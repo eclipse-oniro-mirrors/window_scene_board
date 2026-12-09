@@ -145,9 +145,62 @@ export class TrayManager {
           tokenIdInfo.data.hoverTips = info.data?.hoverTips;
         }
         break;
+      case StatusBarConnectEvent.UPDATE_STATUSBAR_MENU_ITEM:
+        this.updateMenuItem(tokenIdInfo, info.data?.statusBarMenuItem);
+        break;
+      case StatusBarConnectEvent.UPDATE_STATUSBAR_SUB_MENU_ITEM:
+        this.updateSubMenuItem(tokenIdInfo, info.data?.statusBarSubMenuItem);
+        break;
       default:
         break;
     }
+  }
+
+  // 按 menuCode 在缓存的右键菜单中定位并替换对应的菜单项
+  private updateMenuItem(tokenIdInfo: BundleInfo, menuItem?: statusBar.StatusBarMenuItem): void {
+    let groupMenu = tokenIdInfo.data?.statusBarGroupMenu;
+    if (!menuItem || !groupMenu) {
+      log.showError(`updateMenuItem invalid data, menuCode: ${menuItem?.menuCode}`);
+      return;
+    }
+    for (let i = 0; i < groupMenu.length; i++) {
+      let group = groupMenu[i];
+      for (let j = 0; j < group.length; j++) {
+        if (group[j]?.menuCode === menuItem.menuCode) {
+          // 直接对数据赋值，防止被转换为键值对
+          group[j] = menuItem;
+          log.showInfo(`updateMenuItem success, menuCode: ${menuItem.menuCode}`);
+          return;
+        }
+      }
+    }
+    log.showError(`updateMenuItem menuCode not found: ${menuItem.menuCode}`);
+  }
+
+  // 按 menuCode 在缓存的右键菜单中定位并替换对应的子菜单项
+  private updateSubMenuItem(tokenIdInfo: BundleInfo, subMenuItem?: statusBar.StatusBarSubMenuItem): void {
+    let groupMenu = tokenIdInfo.data?.statusBarGroupMenu;
+    if (!subMenuItem || !groupMenu) {
+      log.showError(`updateSubMenuItem invalid data, menuCode: ${subMenuItem?.menuCode}`);
+      return;
+    }
+    for (let i = 0; i < groupMenu.length; i++) {
+      let group = groupMenu[i];
+      for (let j = 0; j < group.length; j++) {
+        let subMenuItems = group[j]?.subMenu;
+        if (!subMenuItems) {
+          continue;
+        }
+        let index = subMenuItems.findIndex((item: statusBar.StatusBarSubMenuItem) =>
+          item?.menuCode === subMenuItem.menuCode);
+        if (index !== -1) {
+          subMenuItems[index] = subMenuItem;
+          log.showInfo(`updateSubMenuItem success, menuCode: ${subMenuItem.menuCode}`);
+          return;
+        }
+      }
+    }
+    log.showError(`updateSubMenuItem menuCode not found: ${subMenuItem.menuCode}`);
   }
 
   public deleteTrayForApp(tokenId: number, instanceKey?: string): void {

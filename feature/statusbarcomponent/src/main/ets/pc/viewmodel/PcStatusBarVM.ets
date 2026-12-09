@@ -82,7 +82,7 @@ export default class PcStatusBarVM {
 
         Settings.getValue(this.getContext(), SETTINGS_PC_STATUSBAR_DYNAMIC_PLUGS, (err, data) => {
           if (err) {
-            log.showError('get SETTINGS_PC_STATUSBAR_DYNAMIC_PLUGS catch error');
+            log.showError(`get SETTINGS_PC_STATUSBAR_DYNAMIC_PLUGS catch error, code: ${err?.code}, message: ${err?.message}`);
             this.dynamicPlugsListResult.plugList[currentUserId] = [];
             return;
           }
@@ -90,7 +90,7 @@ export default class PcStatusBarVM {
         })
         Settings.getValue(this.getContext(), SETTINGS_PC_STATUSBAR_TRAY_PLUGS, (err, data) => {
           if (err) {
-            log.showError('get SETTINGS_PC_STATUSBAR_TRAY_PLUGS catch error');
+            log.showError(`get SETTINGS_PC_STATUSBAR_TRAY_PLUGS catch error, code: ${err?.code}, message: ${err?.message}`);
             this.trayPlugsListResult.plugList[currentUserId] = [];
             return;
           }
@@ -110,7 +110,12 @@ export default class PcStatusBarVM {
     }
     try {
       log.showInfo('dealDynamicData:' + data);
-      this.dynamicPlugsListResult = data.length > 0 ? JSON.parse(data) : emptyList;
+      this.dynamicPlugsListResult = (data !== undefined && data !== null && data.length > 0) ?
+        JSON.parse(data) : emptyList;
+      if (this.dynamicPlugsListResult.plugList === undefined ||
+        this.dynamicPlugsListResult.plugList === null) {
+        this.dynamicPlugsListResult.plugList = {};
+      }
       if (this.dynamicPlugsListResult.plugList[this.currentUserId] === undefined ||
         this.dynamicPlugsListResult.plugList[this.currentUserId] === null) {
         log.showInfo('add empty dynamic array for currentUser');
@@ -118,7 +123,7 @@ export default class PcStatusBarVM {
       }
       this.handleDynamicPlugSort();
     } catch (err) {
-      log.showError('dealDynamicData fail');
+      log.showError(`dealDynamicData fail, code: ${err?.code}, message: ${err?.message}`);
     }
   }
 
@@ -187,8 +192,12 @@ export default class PcStatusBarVM {
     }
     log.showInfo('dealTrayData:' + data);
     try {
-      log.showError('dealTrayData' + data);
-      this.trayPlugsListResult = data.length > 0 ? JSON.parse(data) : emptyList;
+      this.trayPlugsListResult = (data !== undefined && data !== null && data.length > 0) ?
+        JSON.parse(data) : emptyList;
+      if (this.trayPlugsListResult.plugList === undefined ||
+        this.trayPlugsListResult.plugList === null) {
+        this.trayPlugsListResult.plugList = {};
+      }
       if (this.trayPlugsListResult.plugList[this.currentUserId] === undefined ||
         this.trayPlugsListResult.plugList[this.currentUserId] === null) {
         log.showInfo('add empty dynamic array for currentUser');
@@ -196,7 +205,7 @@ export default class PcStatusBarVM {
       }
       this.handleTrayKeyMousePlug();
     } catch (err) {
-      log.showError('dealDynamicData fail');
+      log.showError(`dealTrayData fail, code: ${err?.code}, message: ${err?.message}`);
     }
   }
 

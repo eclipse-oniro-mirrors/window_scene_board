@@ -91,6 +91,21 @@ export class AppClientNotifier {
     });
   }
 
+  public notifyClientIconHover(pluginSlot: string, isHover: boolean): void {
+    logger.showInfo(`Notify client icon hover start ${pluginSlot}-${isHover}`);
+    this.pluginSlots.forEach((slot, key) => {
+      if (slot === pluginSlot && this.clientProxyMap.has(key)) {
+        logger.showInfo(`Notify client for pid ${key} and pluginSlot ${pluginSlot}`);
+        let ro = this.clientProxyMap.get(key);
+        if (!ro) {
+          logger.showError(`Notify client proxy ${slot} not exist`);
+          return;
+        }
+        this.notifyClientMessage(isHover, StatusBarConnectEvent.STATUS_BAR_ICON_HOVER, ro);
+      }
+    });
+  }
+
   private notifyClientMessage<T>(message: T, code: number, proxy: rpc.IRemoteObject): void {
     try {
       let option = new rpc.MessageOption();
@@ -109,6 +124,9 @@ export class AppClientNotifier {
       switch (typeof message) {
         case 'string':
           data.writeString(message);
+          return;
+        case 'boolean':
+          data.writeBoolean(message);
           return;
         default:
           return;
