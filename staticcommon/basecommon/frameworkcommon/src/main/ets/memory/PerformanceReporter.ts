@@ -29,8 +29,7 @@ export const PERFORMANCE_CPU: string = 'CPU_SCENE_ENTRY';
 export const PERFORMANCE_MEM: string = 'MEM_SCENE_ENTRY';
 
 /**
- * 需要上报内存大数据打点场景定义
- * 最大值: 1 << 30
+ * 用于组合内存上报场景标识的位标记，最高可用位为 1 << 30。
  */
 export enum CurrentMemScene {
   // 空场景
@@ -101,7 +100,7 @@ export enum CurrentMemScene {
 }
 
 /**
- * 需要上报cpu大数据打点场景定义
+ * 用于组合 CPU 上报场景标识的位标记，与内存场景独立维护。
  */
 export enum CurrentCpuScene {
   // 空场景
@@ -115,16 +114,25 @@ export enum CurrentCpuScene {
 }
 
 /**
- * 性能大数据打点上报参数
+ * CPU 和内存场景进入事件共用的上报参数。
  */
 export class PerformanceReporterParams {
+  /**
+   * 上报事件所属的包名。
+   */
   PACKAGE_NAME: string = '';
+  /**
+   * 事件发生时所有活动场景组合得到的位掩码。
+   */
   SCENE_ID: number = 0;
+  /**
+   * 事件发生时的 Unix 时间戳，单位为毫秒。
+   */
   HAPPEN_TIME: number = 0;
 }
 
 /**
- * 性能大数据打点上报工具
+ * 维护当前活动场景的位掩码，在进入场景且掩码变化时上报。
  *
  * @since 2024-02-22
  */
@@ -134,9 +142,9 @@ export class PerformanceReporter {
   private static sInstance: PerformanceReporter | undefined = undefined;
 
   /**
-   * 获取性能大数据上报单例
+   * 首次访问时创建性能上报工具。
    *
-   * @return 单例实例
+   * @returns 维护 CPU 和内存场景掩码的共享实例。
    */
   static getInstance(): PerformanceReporter {
     if (PerformanceReporter.sInstance === undefined) {
@@ -146,8 +154,9 @@ export class PerformanceReporter {
   }
 
   /**
-   * 上报cpu进入场景大数据打点
-   * @param scene
+   * 添加 CPU 场景标记，仅在掩码变化时上报组合后的场景标识。
+   *
+   * @param scene 需要置位的场景标记。
    */
   public reportEnterCpuScene(scene: CurrentCpuScene): void {
     let cpuScene = this.currentCpuScene;
@@ -156,14 +165,22 @@ export class PerformanceReporter {
   }
 
   /**
-   * 上报cpu退出场景,将场景标识还原
-   * @param scene
+   * 清除 CPU 场景标记，不发送退出事件。
+   *
+   * @param scene 需要从当前掩码中移除的标记。
    */
   public reportExitCpuScene(scene: CurrentCpuScene): void {
     this.currentCpuScene &= ~scene;
   }
 
-  private reportCpuScene(tag:string, calledScene: CurrentCpuScene, olderScene: CurrentCpuScene): void {
+  /**
+   * 当前 CPU 场景掩码与原值不同时上报新掩码。
+   *
+   * @param tag 日志中记录的操作名称。
+   * @param calledScene 本次请求传入的场景标记。
+   * @param olderScene 操作前的活动场景掩码。
+   */
+  private reportCpuScene(tag: string, calledScene: CurrentCpuScene, olderScene: CurrentCpuScene): void {
     if (olderScene === this.currentCpuScene) {
       if (calledScene !== CurrentCpuScene.FREE) {
         log.showInfo('%{public}s calledScene:%{public}d, currentScene is not changed.', tag, calledScene);
@@ -175,13 +192,15 @@ export class PerformanceReporter {
       'SCENE_ID': this.currentCpuScene,
       'HAPPEN_TIME': new Date().getTime()
     };
-    log.showInfo('%{public}s calledScene:%{public}d, currentCpuScene:%{public}d', tag, calledScene, this.currentCpuScene);
+    log.showInfo('%{public}s calledScene:%{public}d, currentCpuScene:%{public}d',
+      tag, calledScene, this.currentCpuScene);
     HiSysEventUtil.reportEvent(PERFORMANCE_CPU, msg, hiSysEvent.EventType.BEHAVIOR, PERFORMANCE_DOMIN);
   }
 
   /**
-   * 上报内存进入场景大数据打点
-   * @param scene
+   * 添加内存场景标记，仅在掩码变化时上报组合后的场景标识。
+   *
+   * @param scene 需要置位的场景标记。
    */
   public reportEnterMemScene(scene: CurrentMemScene): void {
     let olderScene = this.currentMemScene;
@@ -190,14 +209,22 @@ export class PerformanceReporter {
   }
 
   /**
-   * 上报内存退出场景,将场景标识还原
-   * @param scene
+   * 清除内存场景标记，不发送退出事件。
+   *
+   * @param scene 需要从当前掩码中移除的标记。
    */
   public reportExitMemScene(scene: CurrentMemScene): void {
     this.currentMemScene &= ~scene;
   }
 
-  private reportMemScene(tag:string, calledScene: CurrentMemScene, olderScene: CurrentMemScene): void {
+  /**
+   * 当前内存场景掩码与原值不同时上报新掩码。
+   *
+   * @param tag 日志中记录的操作名称。
+   * @param calledScene 本次请求传入的场景标记。
+   * @param olderScene 操作前的活动场景掩码。
+   */
+  private reportMemScene(tag: string, calledScene: CurrentMemScene, olderScene: CurrentMemScene): void {
     if (olderScene === this.currentMemScene) {
       if (calledScene !== CurrentMemScene.FREE) {
         log.showInfo('%{public}s calledScene:%{public}d, currentScene is not changed.', tag, calledScene);
@@ -209,7 +236,8 @@ export class PerformanceReporter {
       'SCENE_ID': this.currentMemScene,
       'HAPPEN_TIME': new Date().getTime()
     };
-    log.showInfo('%{public}s calledScene:%{public}d, currentMemScene:%{public}d', tag, calledScene, this.currentMemScene);
+    log.showInfo('%{public}s calledScene:%{public}d, currentMemScene:%{public}d',
+      tag, calledScene, this.currentMemScene);
     HiSysEventUtil.reportEvent(PERFORMANCE_MEM, msg, hiSysEvent.EventType.BEHAVIOR, PERFORMANCE_DOMIN);
   }
 }

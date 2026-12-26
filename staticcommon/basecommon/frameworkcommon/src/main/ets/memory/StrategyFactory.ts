@@ -22,8 +22,7 @@ const TAG = 'StrategyFactory';
 const log: LogHelper = LogHelper.getLogHelper(LogDomain.SCB, TAG);
 
 /**
- * 内存回收策略
- * 指定不同场景下不同0层组件的内存回收策略
+ * 指定某个场景下单个视图的默认回收等级。
  *
  * @since 2023-11-04
  */
@@ -32,6 +31,13 @@ export class TrimStrategy {
   scene: TrimScene;
   level: TrimLevel;
 
+  /**
+   * 将视图与指定场景下的回收等级关联。
+   *
+   * @param viewType 内置视图类型或自定义控制器标识。
+   * @param scene 触发策略的场景。
+   * @param level 系统未指定覆盖等级时采用的默认值。
+   */
   constructor(viewType: ViewType | string, scene: TrimScene, level: TrimLevel) {
     this.viewType = viewType;
     this.scene = scene;
@@ -40,8 +46,7 @@ export class TrimStrategy {
 }
 
 /**
- * 内存监控策略
- * 指定对应场景的Gc触发策略
+ * 将回收场景与评估内存样本的 GC 策略关联。
  *
  * @since 2023-11-04
  */
@@ -49,10 +54,16 @@ export class GcMonitorStrategy {
   scene: TrimScene;
 
   /**
-   * GcDecider
+   * 分发视图回收回调后评估内存样本的决策器。
    */
   gcDecider: GcDecider;
 
+  /**
+   * 为回收场景指定 GC 决策器。
+   *
+   * @param scene 触发内存采样的场景。
+   * @param decider 判断是否需要请求 GC 的策略。
+   */
   constructor(scene: TrimScene, decider: GcDecider) {
     this.scene = scene;
     this.gcDecider = decider;
@@ -60,7 +71,7 @@ export class GcMonitorStrategy {
 }
 
 /**
- * 内存策略管理工厂类
+ * 根据产品提供的策略列表构建内存管理器使用的查询表。
  *
  * @since 2023-11-04
  */
@@ -69,9 +80,9 @@ export abstract class StrategyFactory {
   }
 
   /**
-   * 初始化内存回收策略集合
+   * 合并视图回收策略。同一场景和视图出现多次时，以最后一项为准。
    *
-   * @param map 内存回收策略集合
+   * @param map 按场景和视图类型依次索引的目标策略表。
    */
   public intTrimStrategyMap(map: Map<TrimScene, Map<ViewType | string, TrimLevel>>): void {
     let array: Array<TrimStrategy> = this.buildTrimStrategies();
@@ -87,9 +98,9 @@ export abstract class StrategyFactory {
   }
 
   /**
-   * 初始化内存监控策略集合
+   * 合并 GC 策略。同一场景出现多次时，以最后一项为准。
    *
-   * @param map 内存监控策略集合
+   * @param map 按回收场景索引的目标决策器表。
    */
   public intGcStrategyMap(map: Map<TrimScene, GcDecider>): void {
     let array: Array<GcMonitorStrategy> = this.buildGcMonitorStrategies();
@@ -100,24 +111,22 @@ export abstract class StrategyFactory {
   }
 
   /**
-   * 加载内存回收策略列表
-   * 子类通过复写这个方法来定制化加载内存回收策略
+   * 由子类提供当前产品的视图回收策略。
    *
-   * @returns 内存回收策略列表
+   * @returns 按应用顺序排列的策略列表，可包含覆盖项。
    */
   protected abstract buildTrimStrategies(): Array<TrimStrategy>;
 
   /**
-   * 加载内存监控策略列表
-   * 子类通过复写这个方法来定制化加载内存监控策略
+   * 由子类提供当前产品的 GC 监控策略。
    *
-   * @returns 内存监控策略列表
+   * @returns 按应用顺序排列的策略列表，可包含同一场景的覆盖项。
    */
   protected abstract buildGcMonitorStrategies(): Array<GcMonitorStrategy>;
 }
 
 /**
- * 手机形态产品内存回收策略工厂
+ * 提供手机产品的视图回收等级和 GC 监控策略。
  *
  * @since 2023-11-04
  */
