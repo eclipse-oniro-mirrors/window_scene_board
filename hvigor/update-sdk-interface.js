@@ -20,18 +20,18 @@ const sdkBasePath = args[0];
 
 // 将项目中staticcommon中的如下文件 拷贝到本地SDK的hms/ets/api/路径下
 const copyHmsPathFileArray = [
-    {
-        path: './ets/api/',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.hds.hdsBaseComponent.d.ets'
-    },
-    {
-        path: './ets/api/',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.hds.HdsVisualComponent.d.ets'
-    },
-    {
-        path: './ets/api/',
-        file: '../product/pcbase/src/main/ets/SceneBoard/virtualmachine/@ohos.virtService.vmManagerInner.d.ets'
-    },
+    // {
+    //     path: './ets/api/',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.hds.hdsBaseComponent.d.ets'
+    // },
+    // {
+    //     path: './ets/api/',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.hds.HdsVisualComponent.d.ets'
+    // },
+    // {
+    //     path: './ets/api/',
+    //     file: '../product/pcbase/src/main/ets/SceneBoard/virtualmachine/@ohos.virtService.vmManagerInner.d.ets'
+    // },
     // {
     //     path: './ets/kits/',
     //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@kit.UIDesignKit.d.ts'
@@ -40,10 +40,10 @@ const copyHmsPathFileArray = [
     //     path: './ets/build-tools/ets-loader/kit_configs/',
     //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@kit.UIDesignKit.json'
     // },
-    {
-        path: './ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.virtService.abilityFrameworkBroker.d.ts'
-    }
+    // {
+    //     path: './ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.virtService.abilityFrameworkBroker.d.ts'
+    // }
 ];
 
 const copyOHPathFileArray = [
@@ -51,46 +51,46 @@ const copyOHPathFileArray = [
         path: './ets/api/',
         file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.pcService.statusBar.d.ts'
     },
-    {
-        path: './ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.multimodalAwareness.motion.d.ts'
-    },
-    {
-        path: './ets/api/',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.hds.hdsBaseComponent.d.ets'
-    },
-    {
-        path: './ets/api/',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.hds.HdsVisualComponent.d.ets'
-    },
-    {
-        path: './ets/api/',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.hds.hdsDrawable.d.ts'
-    },
-    {
-        path: './ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@kit.UIDesignKit.d.ts'
-    },
-    {
-        path: './ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@kit.UIDesignKit.json'
-    },
-    {
-        path: './ets/kits/',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@kit.UIDesignKit.d.ts'
-    },
-    {
-        path: './ets/build-tools/ets-loader/kit_configs/',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@kit.UIDesignKit.json'
-    },
-    {
-        path: './ets/build-tools/ets-loader/components/',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/HdsVisualComponent.json'
-    },
-    {
-        path: './ets/build-tools/ets-loader/',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/tsconfig.json'
-    },
+    // {
+    //     path: './ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.multimodalAwareness.motion.d.ts'
+    // },
+    // {
+    //     path: './ets/api/',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.hds.hdsBaseComponent.d.ets'
+    // },
+    // {
+    //     path: './ets/api/',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.hds.HdsVisualComponent.d.ets'
+    // },
+    // {
+    //     path: './ets/api/',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.hds.hdsDrawable.d.ts'
+    // },
+    // {
+    //     path: './ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@kit.UIDesignKit.d.ts'
+    // },
+    // {
+    //     path: './ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@kit.UIDesignKit.json'
+    // },
+    // {
+    //     path: './ets/kits/',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@kit.UIDesignKit.d.ts'
+    // },
+    // {
+    //     path: './ets/build-tools/ets-loader/kit_configs/',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@kit.UIDesignKit.json'
+    // },
+    // {
+    //     path: './ets/build-tools/ets-loader/components/',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/HdsVisualComponent.json'
+    // },
+    // {
+    //     path: './ets/build-tools/ets-loader/',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/tsconfig.json'
+    // },
     {
         path: './ets/api',
         file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.sceneSessionManager.d.ts'
@@ -103,196 +103,196 @@ const copyOHPathFileArray = [
         path: './ets/api',
         file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.sessionManagerService.d.ts'
     },
-    {
-        path: './ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.space_ability_napi.d.ts'
-    },
-    {
-        path: './ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.distributedHardware.mechanicManager.d.ts'
-    },
-    {
-        path: './ets/api',
-        file: '../feature/screenlockcomponent/@ohos.effectKit.d.ts'
-    },
-    {
-        path: './ets/api',
-        file: '../feature/screenlockcomponent/@ohos.screenLock.d.ts'
-    },
-    {
-        path: './ets/build-tools/ets-loader/',
-        file: '../feature/screenlockcomponent/sysResource.js'
-    },
-    {
-        path: './ets/api',
-        file: '../feature/screenlockcomponent/@ohos.account.osAccount.d.ts'
-    },{
-        path: './ets/api',
-        file: '../feature/screenlockcomponent/@ohos.power.d.ts'
-    },
-    {
-        path: './ets/api',
-        file: '../feature/aod/@ohos.sceneboard.aod.d.ts'
-    },
-    {
-        path: './ets/api',
-        file: '../feature/aod/@ohos.swingability.d.ts'
-    },
+    // {
+    //     path: './ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.space_ability_napi.d.ts'
+    // },
+    // {
+    //     path: './ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.distributedHardware.mechanicManager.d.ts'
+    // },
+    // {
+    //     path: './ets/api',
+    //     file: '../feature/screenlockcomponent/@ohos.effectKit.d.ts'
+    // },
+    // {
+    //     path: './ets/api',
+    //     file: '../feature/screenlockcomponent/@ohos.screenLock.d.ts'
+    // },
+    // {
+    //     path: './ets/build-tools/ets-loader/',
+    //     file: '../feature/screenlockcomponent/sysResource.js'
+    // },
+    // {
+    //     path: './ets/api',
+    //     file: '../feature/screenlockcomponent/@ohos.account.osAccount.d.ts'
+    // },{
+    //     path: './ets/api',
+    //     file: '../feature/screenlockcomponent/@ohos.power.d.ts'
+    // },
+    // {
+    //     path: './ets/api',
+    //     file: '../feature/aod/@ohos.sceneboard.aod.d.ts'
+    // },
+    // {
+    //     path: './ets/api',
+    //     file: '../feature/aod/@ohos.swingability.d.ts'
+    // },
     {
         path: './ets/api',
         file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.transactionManager.d.ts'
     },
-    {
-        path: './ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.migrate.d.ts'
-    },
-    {
-        path: './ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.security.privacyIndicatorManager.d.ts'
-    },
-    {
-        path: './ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.graphic.apsManager.d.ts'
-    },
-    {
-        path: './ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.pcService.statusBar.d.ts'
-    },
-    {
-        path: './ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.pcService.scb_mode_change_napi.d.ts'
-    },
-    {
-        path: './ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.nearlink.remoteDevice.d.ts'
-    },
-    {
-        path: './ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.graphics.uiEffect.d.ts'
-    },
-    {
-        path: './ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.virtService.bmsBrokerAdapter.d.ts'
-    },
-    {
-        path: './js/api/',
-        file: '../product/watch/src/main/ets/common/interfaces/@ohos.arkui.ArcList.d.ts'
-    },
-    {
-        path: './ets/api/',
-        file: '../product/watch/src/main/ets/common/interfaces/@ohos.arkui.ArcList.d.ts'
-    },
-    {
-        path: './ets/api/',
-        file: '../product/watch/src/main/ets/common/interfaces/@ohos.arkui.ArcAlphabetIndexer.d.ts'
-    },
-    {
-        path: './js/api/',
-        file: '../product/watch/src/main/ets/common/interfaces/@ohos.arkui.ArcAlphabetIndexer.d.ts'
-    },
-    {
-        path: './ets/build-tools/ets-loader/components/',
-        file: '../product/watch/src/main/ets/common/interfaces/arcAlphabetIndexer.json'
-    },
-    {
-        path: './ets/build-tools/ets-loader/components/',
-        file: '../product/watch/src/main/ets/common/interfaces/arcList.json'
-    },
-    {
-        path: './ets/build-tools/ets-loader/components/',
-        file: '../product/watch/src/main/ets/common/interfaces/arcListItem.json'
-    },
-    {
-        path: './js/api/',
-        file: '../product/watch/src/main/ets/common/interfaces/@ohos.telephony.esim.d.ts'
-    },
-    {
-        path: './ets/api/',
-        file: '../product/watch/src/main/ets/common/interfaces/@ohos.telephony.esim.d.ts'
-    },
-    {
-        path: './ets/component',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/dynamic_component.d.ts'
-    },
-    {
-        path: './ets/build-tools/ets-loader/declarations',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/dynamic_component.d.ts'
-    },
-    {
-        path: './ets/build-tools/ets-loader/components',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/dynamic_component.json'
-    },
-    {
-        path: './ets/api/graphics3d/',
-        file: '../product/watch/src/main/ets/common/interfaces/Scene.d.ts'
-    },
+    // {
+    //     path: './ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.migrate.d.ts'
+    // },
+    // {
+    //     path: './ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.security.privacyIndicatorManager.d.ts'
+    // },
+    // {
+    //     path: './ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.graphic.apsManager.d.ts'
+    // },
+    // {
+    //     path: './ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.pcService.statusBar.d.ts'
+    // },
+    // {
+    //     path: './ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.pcService.scb_mode_change_napi.d.ts'
+    // },
+    // {
+    //     path: './ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.nearlink.remoteDevice.d.ts'
+    // },
+    // {
+    //     path: './ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.graphics.uiEffect.d.ts'
+    // },
+    // {
+    //     path: './ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.virtService.bmsBrokerAdapter.d.ts'
+    // },
+    // {
+    //     path: './js/api/',
+    //     file: '../product/watch/src/main/ets/common/interfaces/@ohos.arkui.ArcList.d.ts'
+    // },
+    // {
+    //     path: './ets/api/',
+    //     file: '../product/watch/src/main/ets/common/interfaces/@ohos.arkui.ArcList.d.ts'
+    // },
+    // {
+    //     path: './ets/api/',
+    //     file: '../product/watch/src/main/ets/common/interfaces/@ohos.arkui.ArcAlphabetIndexer.d.ts'
+    // },
+    // {
+    //     path: './js/api/',
+    //     file: '../product/watch/src/main/ets/common/interfaces/@ohos.arkui.ArcAlphabetIndexer.d.ts'
+    // },
+    // {
+    //     path: './ets/build-tools/ets-loader/components/',
+    //     file: '../product/watch/src/main/ets/common/interfaces/arcAlphabetIndexer.json'
+    // },
+    // {
+    //     path: './ets/build-tools/ets-loader/components/',
+    //     file: '../product/watch/src/main/ets/common/interfaces/arcList.json'
+    // },
+    // {
+    //     path: './ets/build-tools/ets-loader/components/',
+    //     file: '../product/watch/src/main/ets/common/interfaces/arcListItem.json'
+    // },
+    // {
+    //     path: './js/api/',
+    //     file: '../product/watch/src/main/ets/common/interfaces/@ohos.telephony.esim.d.ts'
+    // },
+    // {
+    //     path: './ets/api/',
+    //     file: '../product/watch/src/main/ets/common/interfaces/@ohos.telephony.esim.d.ts'
+    // },
+    // {
+    //     path: './ets/component',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/dynamic_component.d.ts'
+    // },
+    // {
+    //     path: './ets/build-tools/ets-loader/declarations',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/dynamic_component.d.ts'
+    // },
+    // {
+    //     path: './ets/build-tools/ets-loader/components',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/dynamic_component.json'
+    // },
+    // {
+    //     path: './ets/api/graphics3d/',
+    //     file: '../product/watch/src/main/ets/common/interfaces/Scene.d.ts'
+    // },
     {
         path: './ets/api/',
         file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.app.form.formInfo.d.ts'
-    },
-    {
-        path: './ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.xrGlassesService.xrGlassesAppService.d.ts'
-    },
-    {
-        path: './ets/build-tools/ets-loader/declarations',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/text.d.ts'
-    },
-    {
-        path: './ets/build-tools/ets-loader/declarations',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/text_common.d.ts'
-    },
-    {
-        path: './ets/component',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/text.d.ts'
-    },
-    {
-        path: './ets/component',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/text_common.d.ts'
-    },
-    {
-        path: './ets/api/bundleManager',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/ShortcutInfo.d.ts'
-    },
-    {
-        path: './ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.application.BackupExtensionAbility.d.ts'
     }
+    // {
+    //     path: './ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.xrGlassesService.xrGlassesAppService.d.ts'
+    // },
+    // {
+    //     path: './ets/build-tools/ets-loader/declarations',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/text.d.ts'
+    // },
+    // {
+    //     path: './ets/build-tools/ets-loader/declarations',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/text_common.d.ts'
+    // },
+    // {
+    //     path: './ets/component',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/text.d.ts'
+    // },
+    // {
+    //     path: './ets/component',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/text_common.d.ts'
+    // },
+    // {
+    //     path: './ets/api/bundleManager',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/ShortcutInfo.d.ts'
+    // },
+    // {
+    //     path: './ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.application.BackupExtensionAbility.d.ts'
+    // }
 ];
 
 const removeHmsPathFileArray = [
-    {
-        path: './ets/api/@ohos.hds.hdsBaseComponent.d.ts'
-    }
+    // {
+    //     path: './ets/api/@ohos.hds.hdsBaseComponent.d.ts'
+    // }
 ];
 
 const removeOHPathFileArray = [
-    {
-        path: './ets/api/@ohos.hds.hdsBaseComponent.d.ts'
-    }
+    // {
+    //     path: './ets/api/@ohos.hds.hdsBaseComponent.d.ts'
+    // }
 ];
 
 const replaceHmsPathFileArray = [
-    {
-        path: './ets/api/',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.hds.hdsBaseComponent.d.ets'
-    },
-    {
-        path: './ets/api/',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.hds.HdsVisualComponent.d.ets'
-    },
-    {
-        path: './ets/kits/',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@kit.UIDesignKit.d.ts'
-    },
-    {
-        path: './ets/build-tools/ets-loader/kit_configs/',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@kit.UIDesignKit.json'
-    },
-    {
-        path: './ets/api/',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.virtService.servicebrokerWms.d.ts'
-    }
+    // {
+    //     path: './ets/api/',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.hds.hdsBaseComponent.d.ets'
+    // },
+    // {
+    //     path: './ets/api/',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.hds.HdsVisualComponent.d.ets'
+    // },
+    // {
+    //     path: './ets/kits/',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@kit.UIDesignKit.d.ts'
+    // },
+    // {
+    //     path: './ets/build-tools/ets-loader/kit_configs/',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@kit.UIDesignKit.json'
+    // },
+    // {
+    //     path: './ets/api/',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.virtService.servicebrokerWms.d.ts'
+    // }
 ];
 
 const replaceOHPathFileArray = [
@@ -300,110 +300,110 @@ const replaceOHPathFileArray = [
         path: './ets/component',
         file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/common.d.ts'
     },
-    {
-        path: './ets/build-tools/ets-loader/declarations',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/common.d.ts'
-    },
-    {
-        path: './ets/component/',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/swiper.d.ts'
-    },
-    {
-        path: './ets/build-tools/ets-loader/declarations',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/swiper.d.ts'
-    },
+    // {
+    //     path: './ets/build-tools/ets-loader/declarations',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/common.d.ts'
+    // },
+    // {
+    //     path: './ets/component/',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/swiper.d.ts'
+    // },
+    // {
+    //     path: './ets/build-tools/ets-loader/declarations',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/swiper.d.ts'
+    // },
     {
         path: './ets/api',
         file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.displayengine.displayengine_napi.d.ts'
-    },
-    {
-        path: './ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.multimedia.audio.d.ts'
-    },
-    {
-        path: './ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.window.d.ts'
-    },
-    {
-        path: './ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.security.appLock.d.ts'
-    },
-    {
-        path: './ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.utilityApplication.parentControl.d.ts'
-    },
-    {
-        path: './ets/component',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/effect_component.d.ts'
-    },
-    {
-        path: './ets/build-tools/ets-loader/declarations',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/effect_component.d.ts'
-    },
-    {
-        path: './ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.resourceschedule.animationPolicy.d.ts'
-    },
-    {
-        path: './ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.ai.vision.imageGeneration.d.ts'
-    },
-    {
-        path: './ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.fusionConnectivityExt.d.ts'
-    },
-    {
-        path: './ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.app.form.formHost.d.ts'
-    },
-    {
-        path: './ets/build-tools/ets-loader/declarations',
-        file: '../product/watch/src/main/ets/common/interfaces/form_component.d.ts'
-    },
-    {
-        path:'./ets/build-tools/ets-loader',
-        file:'../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/tsconfig.json'
-    },
-    {
-        path: '../ohos/ets/kits',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@kit.UIDesignKit.d.ts'
-    },
-    {
-        path: '../ohos/ets/build-tools/ets-loader/kit_configs',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@kit.UIDesignKit.json'
-    },
-    {
-        path: '../ohos/ets/api',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.hds.hdsBaseComponent.d.ets'
-    },
-    {
-        path: './ets/api/',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.hds.hdsBaseComponent.d.ets'
-    },
-    {
-        path: './ets/api/',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.hds.HdsVisualComponent.d.ets'
-    },
-    {
-        path: './ets/kits/',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@kit.UIDesignKit.d.ts'
-    },
-    {
-        path: './ets/build-tools/ets-loader/kit_configs/',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@kit.UIDesignKit.json'
-    },
-    {
-        path: './ets/build-tools/ets-loader/components/',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/HdsVisualComponent.json'
-    },
-    {
-        path: './ets/api/',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.bundle.launcherBundleManager.d.ts'
-    },
-    {
-        path: './ets/api/',
-        file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.app.ability.AbilityConstant.d.ts'
-    },
+    }
+    // {
+    //     path: './ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.multimedia.audio.d.ts'
+    // },
+    // {
+    //     path: './ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.window.d.ts'
+    // },
+    // {
+    //     path: './ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.security.appLock.d.ts'
+    // },
+    // {
+    //     path: './ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.utilityApplication.parentControl.d.ts'
+    // },
+    // {
+    //     path: './ets/component',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/effect_component.d.ts'
+    // },
+    // {
+    //     path: './ets/build-tools/ets-loader/declarations',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/effect_component.d.ts'
+    // },
+    // {
+    //     path: './ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.resourceschedule.animationPolicy.d.ts'
+    // },
+    // {
+    //     path: './ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.ai.vision.imageGeneration.d.ts'
+    // },
+    // {
+    //     path: './ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.fusionConnectivityExt.d.ts'
+    // },
+    // {
+    //     path: './ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.app.form.formHost.d.ts'
+    // },
+    // {
+    //     path: './ets/build-tools/ets-loader/declarations',
+    //     file: '../product/watch/src/main/ets/common/interfaces/form_component.d.ts'
+    // },
+    // {
+    //     path:'./ets/build-tools/ets-loader',
+    //     file:'../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/tsconfig.json'
+    // },
+    // {
+    //     path: '../ohos/ets/kits',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@kit.UIDesignKit.d.ts'
+    // },
+    // {
+    //     path: '../ohos/ets/build-tools/ets-loader/kit_configs',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@kit.UIDesignKit.json'
+    // },
+    // {
+    //     path: '../ohos/ets/api',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.hds.hdsBaseComponent.d.ets'
+    // },
+    // {
+    //     path: './ets/api/',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.hds.hdsBaseComponent.d.ets'
+    // },
+    // {
+    //     path: './ets/api/',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.hds.HdsVisualComponent.d.ets'
+    // },
+    // {
+    //     path: './ets/kits/',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@kit.UIDesignKit.d.ts'
+    // },
+    // {
+    //     path: './ets/build-tools/ets-loader/kit_configs/',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@kit.UIDesignKit.json'
+    // },
+    // {
+    //     path: './ets/build-tools/ets-loader/components/',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/HdsVisualComponent.json'
+    // },
+    // {
+    //     path: './ets/api/',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.bundle.launcherBundleManager.d.ts'
+    // },
+    // {
+    //     path: './ets/api/',
+    //     file: '../staticcommon/basecommon/windowsceneinterfaces/src/main/ets/interfaces/@ohos.app.ability.AbilityConstant.d.ts'
+    // },
 ];
 
 /**
@@ -534,7 +534,7 @@ function updateSdkInterface() {
             replaceFile(pathFile, sdkBasePath);
         }
 
-        setDynamicComponent();
+        // setDynamicComponent();
     } catch (error) {
         console.error('update SDK interface error');
     }

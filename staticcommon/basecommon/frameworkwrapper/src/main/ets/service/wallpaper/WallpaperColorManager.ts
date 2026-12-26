@@ -124,7 +124,7 @@ export class WallpaperColorManager {
     const image: image.PixelMap = await WallpaperManager.getInstance().getWallpaperCache(wallpaperType, TAG);
     let colorPicker = await effectKit.createColorPicker(image);
     let color: effectKit.Color = colorPicker.getReverseColor();
-    this.wallpaperDegree = colorPicker.discriminatePitureLightDegree();
+    this.wallpaperDegree = colorPicker.discriminatePictureLightDegree();
     this.generateTextColorInfo(this.wallpaperDegree, color, isOuter);
     log.showInfo(`processColor success fontColor: ${color} wallpapeType: ${this.wallpaperDegree}`);
     if (!isOuter) {
@@ -154,7 +154,7 @@ export class WallpaperColorManager {
       } else {
         colorPicker = await effectKit.createColorPicker(image);
       }
-      degree = colorPicker.discriminatePitureLightDegree();
+      degree = colorPicker.discriminatePictureLightDegree();
       log.showInfo('getDegree ' + degree);
     } catch (err) {
       log.error('getDegree error ', err);

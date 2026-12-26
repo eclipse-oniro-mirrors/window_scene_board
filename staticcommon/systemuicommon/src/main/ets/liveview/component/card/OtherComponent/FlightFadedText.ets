@@ -101,7 +101,7 @@ export struct FadedText {
           }
         }
         .direction(Direction.Ltr)
-        .blendMode(this.isEllipsis ? BLEND_MODE_SRC_OVER : BlendMode.NORMAL, BlendApplyType.OFFSCREEN)
+        .blendMode(this.isEllipsis ? BLEND_MODE_SRC_OVER : BlendMode.NONE, BlendApplyType.OFFSCREEN)
         .clip(true)
 
         if (this.badgeText) {

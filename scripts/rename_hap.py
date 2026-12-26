@@ -114,6 +114,8 @@ def get_hap_path(args):
 
 
 def move_hap(new_hap_path, old_hap_path):
+    if not os.path.exists(old_hap_path):
+        return
     if os.path.exists(new_hap_path):
         os.remove(new_hap_path)
     subprocess.run(['mv', old_hap_path, new_hap_path])
@@ -128,6 +130,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--path', help='path of haps')
     parser.add_argument('--product', help='product')
+    parser.add_argument('--stamp', help='stamp file')
     args = parser.parse_args()
 
     [phone_hap_old, phone_hap,
@@ -274,6 +277,13 @@ def main():
         remove_hap(pc_metaballsturbo_hap_old)
         remove_hap(tv_hap_old)
         remove_hap(pcresourcesoverlay_hsp_old)
+
+    if args.stamp:
+        stamp_dir = os.path.dirname(os.path.abspath(args.stamp))
+        if not os.path.exists(stamp_dir):
+            os.makedirs(stamp_dir)
+        with open(args.stamp, 'w', encoding='utf-8'):
+            pass
 
 if __name__ == '__main__':
     sys.exit(main())

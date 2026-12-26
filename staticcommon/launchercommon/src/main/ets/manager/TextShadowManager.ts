@@ -212,7 +212,7 @@ export class TextShadowManager {
     this.tryCount = 0;
     try {
       effectKit.createColorPicker(pixmap).then(colorPicker => {
-        let degree = colorPicker.discriminatePitureLightDegree();
+        let degree = colorPicker.discriminatePictureLightDegree();
         log.showInfo('handleDesktopWallpaperChange degree: %{public}d', degree);
         // MemoryUtils.removeNapiWrap(colorPicker, false);
       }).catch((error: Error) => {

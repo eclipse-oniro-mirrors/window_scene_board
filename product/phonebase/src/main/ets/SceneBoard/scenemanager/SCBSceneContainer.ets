@@ -162,14 +162,14 @@ function sceneSessionStyles($$: SCBSceneSessionStylesParam) {
   .opacity($$.sceneParam.sessionOpacity)
   .freeze($$.sceneParam.sceneInnerFreeze)
   .blendMode(
-    ($$.sceneParam.blendMode ? BLEND_MODE_SRC_IN : BlendMode.NORMAL),
+    ($$.sceneParam.blendMode ? BLEND_MODE_SRC_IN : BlendMode.NONE),
     ($$.sceneParam.blendMode ? BlendApplyType.OFFSCREEN : BlendApplyType.FAST)
   );
 }
 @Extend(Stack)
 function linearOpacityStyles($$: SCBSceneSessionStylesParam) {
   .blendMode(
-    ($$.sceneParam.blendMode ? BLEND_MODE_SRC_OVER : BlendMode.NORMAL),
+    ($$.sceneParam.blendMode ? BLEND_MODE_SRC_OVER : BlendMode.NONE),
     ($$.sceneParam.blendMode ? BlendApplyType.OFFSCREEN : BlendApplyType.FAST)
   )
 }

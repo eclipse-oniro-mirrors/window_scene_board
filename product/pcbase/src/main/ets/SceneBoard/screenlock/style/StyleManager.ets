@@ -21,7 +21,7 @@ const log: LogHelper = LogHelper.getLogHelper(LogDomain.KG, TAG);
 
 class StyleManager {
   private reverseColorsMap: Map<string, ReverseColor> = new Map();
-  private slWallpaperDegree: effectKit.PictureLightColorDegree = 0;
+  private slWallpaperDegree: effectKit.PictureLightDegree = 0;
   private isDarkWallPaper: boolean = false;
 
   public async getIconShadow(sourceIcon: Resource, blur: number, callback: Callback<PixelMap>): Promise<void> {
@@ -63,7 +63,7 @@ class StyleManager {
     this.doReverseColors();
   }
 
-  getWallpaperDegree(): effectKit.PictureLightColorDegree {
+  getWallpaperDegree(): effectKit.PictureLightDegree {
     return this.slWallpaperDegree;
   }
 

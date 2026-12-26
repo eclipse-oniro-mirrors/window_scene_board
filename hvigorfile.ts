@@ -158,7 +158,9 @@ hvigor.nodesEvaluated(() => {
     console.log('Current sdk version:', etsSdkVersion);
 
     // copySignatureFile(sdkInfo);
-    updateSdkInterface(sdkInfo);
+    // 接口打桩已移到 scripts/sync_sdk.py（GN pre-action，在 compile_app 计算 SDK 指纹之前执行），
+    // 这里再执行会在 HAP 编译过程中修改 SDK，触发 compile_app 的 SDK changed 校验。
+    // updateSdkInterface(sdkInfo);
     // modifyArkDataSchemaConfig(sdkInfo);
   } catch (e) {
     console.log('Prepare for build failed:', e);

@@ -4,7 +4,7 @@
       {
         "name": "default",
         "signingConfig": "release",
-        "compileSdkVersion": 23,
+        "compileSdkVersion": "26.1.0",
         "compatibleSdkVersion": 20,
         "targetSdkVersion": 20,
         "runtimeOS": "OpenHarmony",
@@ -19,7 +19,7 @@
       },
       {
         "name": "2in1",
-        "compileSdkVersion": 23,
+        "compileSdkVersion": "26.1.0",
         "compatibleSdkVersion": 20,
         "targetSdkVersion": 20,
         "runtimeOS": "OpenHarmony",

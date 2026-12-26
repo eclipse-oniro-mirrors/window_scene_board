@@ -317,7 +317,7 @@ export class ImmInvertColorMgr {
       }
       const region: number[] = [0, 0, 1.0, 0.1];
       const colorPicker = await effectKit.createColorPicker(resultPic, region);
-      const lightDegree = colorPicker?.discriminatePitureLightDegree();
+      const lightDegree = colorPicker?.discriminatePictureLightDegree();
       const isLightPic = lightDegree === EXTREMELY_LIGHT_COLOR_PICTURE || lightDegree === LIGHT_COLOR_PICTURE;
       log.showInfo(`getInvertColor: ${lightDegree}, ${isReleasePic}`);
       // 回收内存

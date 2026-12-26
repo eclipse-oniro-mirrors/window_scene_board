@@ -6895,7 +6895,7 @@ export class SCBSceneSessionManager {
     if (pixelMap === null) {
       return '#ffffffff'
     } else {
-      const lightColorDegree: effectKit.PictureLightColorDegree | null =
+      const lightColorDegree: effectKit.PictureLightDegree | null =
         await SCBSceneSessionManager.getLightDegree(pixelMap);
       return lightColorDegree === EXTREMELY_LIGHT_COLOR_PICTURE
         ? '#ff000000' : '#ffffffff';
@@ -9991,7 +9991,7 @@ export class SCBSceneSessionManager {
         `region(width ${cropRegionWidth}, height ${cropRegionHeight})`);
       const pickRegion = [0, 0, cropRegionWidth / imageInfo.size.width, cropRegionHeight / imageInfo.size.height];
       const colorPicker: effectKit.ColorPicker = await effectKit.createColorPicker(pixelMap, pickRegion);
-      const degree: effectKit.PictureLightColorDegree = colorPicker.discriminatePitureLightDegree();
+      const degree: effectKit.PictureLightDegree = colorPicker.discriminatePictureLightDegree();
       log.showInfo(`getStatusBarAreaImageLightDegree for ${tag} result(${degree}).`);
       return degree;
     } catch (e) {
@@ -10000,7 +10000,7 @@ export class SCBSceneSessionManager {
     }
   }
 
-  public static async getLightDegree(pixelMap: image.PixelMap): Promise<effectKit.PictureLightColorDegree | null> {
+  public static async getLightDegree(pixelMap: image.PixelMap): Promise<effectKit.PictureLightDegree | null> {
     log.showInfo(`getLightDegree begin`);
     if (!pixelMap) {
       log.showInfo('Invalid input for getLightDegree: pixelMap cannot be undefined or null');
@@ -10022,7 +10022,7 @@ export class SCBSceneSessionManager {
       };
       await imagePixelMap.crop(region);
       colorPicker = await effectKit.createColorPicker(imagePixelMap);
-      const degree: effectKit.PictureLightColorDegree = colorPicker.discriminatePitureLightDegree();
+      const degree: effectKit.PictureLightDegree = colorPicker.discriminatePictureLightDegree();
       return degree;
     } catch (err) {
       log.error(`Get status bar area image light degree failed: code is ${err?.code}, msg is ${err?.message}`);

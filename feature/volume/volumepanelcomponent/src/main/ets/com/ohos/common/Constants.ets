@@ -37,7 +37,6 @@ export default class Constants {
   public static readonly SYMBOL_GLYPH_FONT_SIZE: string = '18vp';
   public static readonly SYMBOL_PHONE_FILL: Resource = $r('sys.symbol.phone_fill');
   public static readonly SYMBOL_ALARM_FILL: Resource = $r('sys.symbol.alarm_fill');
-  public static readonly SYMBOL_VOICE_FILL: Resource = $r('sys.symbol.Voice_fill');
   public static readonly SYMBOL_BELL_SLASH_FILL: Resource = $r('sys.symbol.bell_slash_fill');
   public static readonly SYMBOL_BELL_FILL: Resource = $r('sys.symbol.bell_fill');
   public static readonly SYMBOL_RECTANGLE_PORTRAIT_WAVE_2_FILL: Resource = $r('sys.symbol.rectangle_portrait_wave_2_fill');

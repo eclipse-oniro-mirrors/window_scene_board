@@ -12,17 +12,29 @@
 # limitations under the License.
 
 import("//build/ohos.gni")
-import("//vendor//build/framework/templates/ohos_app.gni")
 
 declare_args() {
-  window_scene_board_feature_product = "default"
+  scene_board_feature_product = "default"
 }
 
 
+action("SceneBoard_sync_sdk") {
+  script = "scripts/sync_sdk.py"
+  depfile = "$target_gen_dir/$target_name.d"
+  outputs = [ "$target_gen_dir/$target_name.stamp" ]
+  # 工程 SDK 版本来自 build-profile.json5 的 compileSdkVersion
+  inputs = [ "build-profile.json5" ]
+  args = [
+    "--stamp",
+    rebase_path("$target_gen_dir/$target_name.stamp", root_build_dir),
+    "--depfile",
+    rebase_path(depfile, root_build_dir),
+  ]
+}
+
 ohos_app("SceneBoard_hsp") {
-  hvigor_home="//vendor//binary/artifacts/build/integral_hvigor_tools/5.19.0/HvigorAndPlugin-Integration.5.19.0/bin"
-  sdk_home = "//prebuilts/ohos-sdk/5.1.1.66/harmonyos-sdk-linux"
-  node_version = "v18.20.1"
+  sdk_home = "//prebuilts/ohos-sdk/linux-sceneboard"
+  deps = [ ":SceneBoard_sync_sdk" ]
   publicity_file = "publicity.xml"
   build_level = "module"
   assemble_type = "assembleHsp"
@@ -31,11 +43,11 @@ ohos_app("SceneBoard_hsp") {
   certificate_profile = "signature/sceneboard.p7b"
   module_install_dir = "app/com.ohos.sceneboard"
 
-  part_name = "window_scene_board"
+  part_name = "scene_board"
   subsystem_name = "window"
 
   if (defined(sign_hap_py_path)) {
-    certificate_profile = "//vendor/tools/hap_sign_conf/window/window_scene_board/sceneboard.p7b"
+    certificate_profile = "//vendor/tools/hap_sign_conf/window/scene_board/sceneboard.p7b"
     key_alias = "SceneBoard"
     private_key_path = "SceneBoard"
     compatible_version = "10"
@@ -43,9 +55,8 @@ ohos_app("SceneBoard_hsp") {
 }
 
 ohos_app("SceneBoard_phone_dt") {
-  hvigor_home="//vendor//binary/artifacts/build/integral_hvigor_tools/5.19.0/HvigorAndPlugin-Integration.5.19.0/bin"
-  sdk_home = "//prebuilts/ohos-sdk/5.1.1.66/harmonyos-sdk-linux"
-  node_version = "v18.20.1"
+  sdk_home = "//prebuilts/ohos-sdk/linux-sceneboard"
+  deps = [ ":SceneBoard_sync_sdk" ]
   publicity_file = "publicity.xml"
   build_level = "module"
   assemble_type = "assembleHap"
@@ -53,15 +64,15 @@ ohos_app("SceneBoard_phone_dt") {
   build_profile = "build-profile.json5"
   certificate_profile = "signature/sceneboard.p7b"
   module_install_dir = "app/com.ohos.sceneboard"
-  if (window_scene_board_feature_product == "phone" || window_scene_board_feature_product == "pad") {
+  if (scene_board_feature_product == "phone" || scene_board_feature_product == "pad") {
     build_modules = [
       "phone_sceneboard@ohosTest",
     ]
   }
-  part_name = "window_scene_board"
+  part_name = "scene_board"
   subsystem_name = "window"
   if (defined(sign_hap_py_path)) {
-    certificate_profile = "//vendor/tools/hap_sign_conf/window/window_scene_board/sceneboard.p7b"
+    certificate_profile = "//vendor/tools/hap_sign_conf/window/scene_board/sceneboard.p7b"
     key_alias = "SceneBoard"
     private_key_path = "SceneBoard"
     compatible_version = "10"
@@ -69,10 +80,11 @@ ohos_app("SceneBoard_phone_dt") {
 }
 
 ohos_app("SceneBoard_app") {
-  hvigor_home="//vendor//binary/artifacts/build/integral_hvigor_tools/5.19.0/HvigorAndPlugin-Integration.5.19.0/bin"
-  sdk_home = "//prebuilts/ohos-sdk/5.1.1.66/harmonyos-sdk-linux"
-  node_version = "v18.20.1"
-  deps = [ ":SceneBoard_hsp" ]
+  sdk_home = "//prebuilts/ohos-sdk/linux-sceneboard"
+  deps = [
+    ":SceneBoard_hsp",
+    ":SceneBoard_sync_sdk",
+  ]
   publicity_file = "publicity.xml"
   build_level = "module"
   assemble_type = "assembleHap"
@@ -80,35 +92,32 @@ ohos_app("SceneBoard_app") {
   build_profile = "build-profile.json5"
   certificate_profile = "signature/sceneboard.p7b"
   module_install_dir = "app/com.ohos.sceneboard"
-  if (window_scene_board_feature_product == "phone") {
+  if (scene_board_feature_product == "phone") {
     build_modules = [
       "phone_sceneboard",
       "default_notificationmanagement",
       "engineservice",
-      "metaballsturbo",
       "themeservice_core",
       "themecomponent",
     ]
-  } else if (window_scene_board_feature_product == "pad") {
+  } else if (scene_board_feature_product == "pad") {
       build_modules = [
           "pad_sceneboard",
           "default_notificationmanagement",
           "engineservice",
-          "metaballsturbo",
           "themeservice_core",
           "themecomponent",
           "pcresourcesoverlay",
         ]
-  } else if (window_scene_board_feature_product == "pc") {
+  } else if (scene_board_feature_product == "pc") {
     build_modules = [
       "pc_sceneboard",
       "default_notificationmanagement",
       "engineservice",
-      "metaballsturbo",
       "themeservice_core",
       "themecomponent",
     ]
-  } else if (window_scene_board_feature_product == "car") {
+  } else if (scene_board_feature_product == "car") {
     build_modules = [
        "car_sceneboard",
     ]
@@ -119,13 +128,12 @@ ohos_app("SceneBoard_app") {
         "phone_sceneboard",
         "default_notificationmanagement",
         "engineservice",
-        "metaballsturbo",
         "themeservice_core",
         "themecomponent",
       ]
   }
 
-  part_name = "window_scene_board"
+  part_name = "scene_board"
   subsystem_name = "window"
 
   if (defined(sign_hap_py_path)) {
@@ -143,33 +151,51 @@ action("SceneBoard_rename") {
   script = "scripts/rename_hap.py"
   args = [
     "--path",
-    rebase_path("$root_out_dir/obj/foundation/window/window_scene_board/SceneBoard_app"),
+    rebase_path("$root_out_dir/obj/foundation/window/scene_board/SceneBoard_app"),
     "--product",
-    window_scene_board_feature_product,
+    scene_board_feature_product,
+    "--stamp",
+    rebase_path("$target_gen_dir/$target_name.stamp"),
   ]
 
-  if (window_scene_board_feature_product == "phone" || window_scene_board_feature_product == "pad" ) {
+  if (scene_board_feature_product == "phone") {
     outputs = [
-      "$root_out_dir/obj/foundation/window/window_scene_board/SceneBoard_app/SceneBoard.hap",
-      "$root_out_dir/obj/foundation/window/window_scene_board/SceneBoard_app/SceneBoard_Settings.hap",
-      "$root_out_dir/obj/foundation/window/window_scene_board/SceneBoard_app/SceneBoard_NotificationManagement.hap",
+      "$root_out_dir/obj/foundation/window/scene_board/SceneBoard_app/SceneBoard.hap",
+      "$root_out_dir/obj/foundation/window/scene_board/SceneBoard_app/SceneBoard_EngineService.hap",
+      "$root_out_dir/obj/foundation/window/scene_board/SceneBoard_app/SceneBoard_NotificationManagement.hap",
+      "$root_out_dir/obj/foundation/window/scene_board/SceneBoard_app/SceneBoard_ThemeComponent.hap",
+      "$root_out_dir/obj/foundation/window/scene_board/SceneBoard_app/SceneBoard_ThemeServiceCore.hap",
     ]
-  } else if (window_scene_board_feature_product == "pc") {
+  } else if (scene_board_feature_product == "pad") {
     outputs = [
-      "$root_out_dir/obj/foundation/window/window_scene_board/SceneBoard_app/SceneBoard.hap",
-      "$root_out_dir/obj/foundation/window/window_scene_board/SceneBoard_app/SceneBoard_NotificationManagement.hap",
+      "$root_out_dir/obj/foundation/window/scene_board/SceneBoard_app/SceneBoard.hap",
+      "$root_out_dir/obj/foundation/window/scene_board/SceneBoard_app/SceneBoard_EngineService.hap",
+      "$root_out_dir/obj/foundation/window/scene_board/SceneBoard_app/SceneBoard_NotificationManagement.hap",
+      "$root_out_dir/obj/foundation/window/scene_board/SceneBoard_app/SceneBoard_ThemeComponent.hap",
+      "$root_out_dir/obj/foundation/window/scene_board/SceneBoard_app/SceneBoard_ThemeServiceCore.hap",
+      "$root_out_dir/obj/foundation/window/scene_board/SceneBoard_app/pcresourcesoverlay.hsp",
     ]
-  }  else if (window_scene_board_feature_product == "car"){
+  } else if (scene_board_feature_product == "pc") {
     outputs = [
-      "$root_out_dir/obj/foundation/window/window_scene_board/SceneBoard_app/SceneBoard.hap",
+      "$root_out_dir/obj/foundation/window/scene_board/SceneBoard_app/SceneBoard.hap",
+      "$root_out_dir/obj/foundation/window/scene_board/SceneBoard_app/SceneBoard_EngineService.hap",
+      "$root_out_dir/obj/foundation/window/scene_board/SceneBoard_app/SceneBoard_NotificationManagement.hap",
+      "$root_out_dir/obj/foundation/window/scene_board/SceneBoard_app/SceneBoard_ThemeComponent.hap",
+      "$root_out_dir/obj/foundation/window/scene_board/SceneBoard_app/SceneBoard_ThemeServiceCore.hap",
+    ]
+  }  else if (scene_board_feature_product == "car"){
+    outputs = [
+      "$root_out_dir/obj/foundation/window/scene_board/SceneBoard_app/SceneBoard.hap",
     ]
   } else {
     # By default, the compilation product is in the mobile phone form.
     # If a new product is launched in the future, the compilation product must be specified.
     outputs = [
-      "$root_out_dir/obj/foundation/window/window_scene_board/SceneBoard_app/SceneBoard.hap",
-      "$root_out_dir/obj/foundation/window/window_scene_board/SceneBoard_app/SceneBoard_Settings.hap",
-      "$root_out_dir/obj/foundation/window/window_scene_board/SceneBoard_app/SceneBoard_NotificationManagement.hap",
+      "$root_out_dir/obj/foundation/window/scene_board/SceneBoard_app/SceneBoard.hap",
+      "$root_out_dir/obj/foundation/window/scene_board/SceneBoard_app/SceneBoard_EngineService.hap",
+      "$root_out_dir/obj/foundation/window/scene_board/SceneBoard_app/SceneBoard_NotificationManagement.hap",
+      "$root_out_dir/obj/foundation/window/scene_board/SceneBoard_app/SceneBoard_ThemeComponent.hap",
+      "$root_out_dir/obj/foundation/window/scene_board/SceneBoard_app/SceneBoard_ThemeServiceCore.hap",
     ]
   }
   outputs += [ "$target_gen_dir/$target_name.stamp" ]
