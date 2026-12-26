@@ -33,10 +33,10 @@ export class BackCacheUnit {
    */
   private _degree: PictureLightColorDegree = PictureLightColorDegree.UNKOWN_LIGHT_COLOR_DEGREE_PICTURE;
 
-  public static wrapper(color: effectKit.Color, degree: PictureLightColorDegree): BackCacheUnit {
+  public static wrapper(color: effectKit.Color, degree: number): BackCacheUnit {
     let info = new BackCacheUnit();
     info._color = color;
-    info._degree = degree;
+    info._degree = degree as PictureLightColorDegree;
     return info;
   }
 

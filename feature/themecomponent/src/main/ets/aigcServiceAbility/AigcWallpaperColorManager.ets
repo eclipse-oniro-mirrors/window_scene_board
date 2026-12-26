@@ -34,7 +34,7 @@ export class AigcWallpaperColorManager {
    * @param pixelMap 图片像素
    * @return 返回图片的亮度等级，如果失败则返回null
    */
-  public static async getLightDegree(pixelMap: image.PixelMap): Promise<effectKit.PictureLightColorDegree | null> {
+  public static async getLightDegree(pixelMap: image.PixelMap): Promise<effectKit.PictureLightDegree | null> {
     Log.info(TAG, 'getLightDegree begin');
     if (!pixelMap) {
       Log.error(TAG, 'Invalid input for getLightDegree: pixelMap cannot be undefined or null');
@@ -56,7 +56,7 @@ export class AigcWallpaperColorManager {
       };
       await imagePixelMap.crop(region);
       colorPicker = await effectKit.createColorPicker(imagePixelMap);
-      const degree: effectKit.PictureLightColorDegree = colorPicker.discriminatePitureLightDegree();
+      const degree: effectKit.PictureLightDegree = colorPicker.discriminatePictureLightDegree();
       return degree;
     } catch (err) {
       Log.error(TAG, `Get status bar area image light degree failed: code is ${err?.code}, msg is ${err?.message}`);

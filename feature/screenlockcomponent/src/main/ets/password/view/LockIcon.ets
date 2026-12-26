@@ -391,7 +391,7 @@ export default struct LockIcon {
     if (this.enableSolid || !this.enableBright) {
       return BlendMode_DESTINATION_IN;
     }
-    return BlendMode.NORMAL;
+    return BlendMode.NONE;
   }
 
   private getLockIconColor(): ResourceColor | undefined {

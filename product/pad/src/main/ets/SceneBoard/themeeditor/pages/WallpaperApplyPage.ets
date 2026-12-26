@@ -300,7 +300,7 @@ struct WallpaperApplyPage {
     try {
       log.showInfo('checkIsLightWallpaper start');
       let colorPicker = await effectKit.createColorPicker(this.previewPixelMap);
-      let degree = colorPicker.discriminatePitureLightDegree();
+      let degree = colorPicker.discriminatePictureLightDegree();
       // MemoryUtils.removeNapiWrap(colorPicker, false);
       log.showInfo(`wallpaper type is ${degree}`);
       this.isLightWallpaper = degree === LIGHT_COLOR_DEGREE;

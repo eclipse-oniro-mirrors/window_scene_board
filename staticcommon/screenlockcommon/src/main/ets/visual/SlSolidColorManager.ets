@@ -220,7 +220,7 @@ export class SlSolidColorManager {
         return;
       }
 
-      let backInfo = BackCacheUnit.wrapper(colorPicker.getAverageColor(), colorPicker.discriminatePitureLightDegree());
+      let backInfo = BackCacheUnit.wrapper(colorPicker.getAverageColor(), colorPicker.discriminatePictureLightDegree());
       this.cacheManager.setBackColorCache(wallPaperType, widgetArea.position, backInfo);
       this.notifyCalColorEnd(widgetArea);
       log.showInfo(this.printCalSingleColorLog('cal Color suc', widgetArea, wallPaperType));

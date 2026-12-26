@@ -1016,7 +1016,7 @@ export class NAVIBarViewModel {
       let resVal = SCBNaviBarConstants.EXTREMELY_FLOWERY_PICTURE;
       let colorPicker = await effectKit.createColorPicker(desktopWallpaperImg,
         [0, yStart / wallpaperHeight, xEnd / wallpaperWidth, yEnd / wallpaperHeight]);
-      resVal = colorPicker.discriminatePitureLightDegree();
+      resVal = colorPicker.discriminatePictureLightDegree();
       // MemoryUtils.removeNapiWrap(colorPicker, false);
       log.showInfo(`getWallpaper degree :  ${resVal}`);
       return resVal;

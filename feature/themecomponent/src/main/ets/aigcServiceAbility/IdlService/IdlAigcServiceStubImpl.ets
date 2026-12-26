@@ -885,7 +885,7 @@ export default class IdlAigcServiceImpl extends IdlAigcServiceStub {
 
   private async doForColorPicker(pixelMap: image.PixelMap, filePath: string): Promise<void> {
     // Log.info(TAG, `doForColorPicker start`);
-    const lightDegree: effectKit.PictureLightColorDegree | null =
+    const lightDegree: effectKit.PictureLightDegree | null =
       await AigcWallpaperColorManager.getLightDegree(pixelMap);
     if (lightDegree === null) {
       // Log.error(TAG, 'get light degree error, status bar area may display not properly');
@@ -1056,7 +1056,7 @@ export default class IdlAigcServiceImpl extends IdlAigcServiceStub {
     if (this.isWaterMarkEnable) {
       currSrc = await AigcPixelmapUtils.addWaterMark(currSrc, waterMarkWidth, waterMarkHeight);
     }
-    const lightDegree: effectKit.PictureLightColorDegree | null =
+    const lightDegree: effectKit.PictureLightDegree | null =
       await AigcWallpaperColorManager.getLightDegree(currSrc);
     if (lightDegree !== null && lightDegree === EXTREMELY_LIGHT_COLOR_PICTURE) {
       await AigcWallpaperColorManager.darkBigFoldStatusArea(currSrc);

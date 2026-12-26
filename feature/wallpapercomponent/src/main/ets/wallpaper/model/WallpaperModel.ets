@@ -148,7 +148,7 @@ export class WallpaperModel {
     log.showInfo('start createColorPicker.');
     let colorPicker = await effectKit.createColorPicker(wallPaper);
     log.showInfo('handleScreenLockWallpaperChange font color');
-    let degree = colorPicker.discriminatePitureLightDegree();
+    let degree = colorPicker.discriminatePictureLightDegree();
     // MemoryUtils.removeNapiWrap(colorPicker, false);
     log.showInfo('wallpaper type is ' + degree);
     let isBrightOrDark = degree === WallpaperConstants.WALLPAPER_TYPE_ONE ||
@@ -167,7 +167,7 @@ export class WallpaperModel {
     let colorPicker = await effectKit.createColorPicker(image, region);
     let color = colorPicker.getReverseColor();
     log.showInfo('handleWallpaperChange font color');
-    let degree = colorPicker.discriminatePitureLightDegree();
+    let degree = colorPicker.discriminatePictureLightDegree();
     // MemoryUtils.removeNapiWrap(colorPicker, false);
     return degree !== WallpaperConstants.WALLPAPER_TYPE_ONE && degree !== WallpaperConstants.WALLPAPER_TYPE_TWO;
   }

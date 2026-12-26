@@ -221,7 +221,9 @@ export class FolderDataModelManager {
     if (folderDataModel) {
       folderDataModel.setPageLoaded(currentIndex);
       if (folderDataModel.needPreLoadPage(currentIndex + 1)) {
-        this.folderSwiperController?.preloadItems([currentIndex + 1], () => {
+        const preloadPromise: Promise<void> | undefined =
+          this.folderSwiperController?.preloadItems([currentIndex + 1]);
+        preloadPromise?.then(() => {
           folderDataModel?.setPageLoaded(currentIndex + 1);
           log.showInfo(`onFolderPageChange preload ${currentIndex + 1} success.`);
         });

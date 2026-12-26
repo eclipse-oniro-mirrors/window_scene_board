@@ -98,7 +98,7 @@ export async function getSnapshotAndDegree(pixelMap: image.PixelMap, region: ima
 
   // 3.调用取色接口
   TraceUtil.startTrace(DomainName.CC, Trace.CORE_METHOD_GET_DEGREE);
-  let degree: number = colorPicker.discriminatePitureLightDegree();
+  let degree: number = colorPicker.discriminatePictureLightDegree();
   // MemoryUtils.removeNapiWrap(colorPicker, false);
   TraceUtil.endTrace(DomainName.CC, Trace.CORE_METHOD_GET_DEGREE);
   LogHelper.getLogHelper(LogDomain.CC, 'getScreenDegree').showInfo('degree is %{public}d,', degree);

@@ -58,7 +58,7 @@ export async function getSnapshotAndDegree(screenId: number, type: SharedArrayBu
 
   // 3.调用取色接口
   TraceUtil.startTrace(DomainName.CC, Trace.CORE_METHOD_GET_DEGREE);
-  let degree: number = colorPicker.discriminatePitureLightDegree();
+  let degree: number = colorPicker.discriminatePictureLightDegree();
   let averageColor: effectKit.Color = colorPicker.getAverageColor();
   // MemoryUtils.removeNapiWrap(colorPicker, false);
   TraceUtil.endTrace(DomainName.CC, Trace.CORE_METHOD_GET_DEGREE);

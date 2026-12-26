@@ -528,7 +528,7 @@ class SlWallpaperStateWrapper {
       try {
         let colorPicker = await effectKit.createColorPicker(img);
         let reverseColor = this.getColorString(colorPicker.getReverseColor());
-        let isLightWallpaper = this.isLightWallpaper(colorPicker.discriminatePitureLightDegree());
+        let isLightWallpaper = this.isLightWallpaper(colorPicker.discriminatePictureLightDegree());
         this.wallpaperReverseColorMap.set(type, reverseColor);
         this.wallpaperLightStateMap.set(type, isLightWallpaper);
 
@@ -580,7 +580,7 @@ class SlWallpaperStateWrapper {
    * @param lightDegree 浅色度
    * @returns true浅色壁纸
    */
-  private isLightWallpaper(lightDegree: effectKit.PictureLightColorDegree): boolean {
+  private isLightWallpaper(lightDegree: effectKit.PictureLightDegree): boolean {
     return lightDegree === EXTREMELY_LIGHT_COLOR_PICTURE;
   }
 

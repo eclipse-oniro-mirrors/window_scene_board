@@ -269,7 +269,7 @@ export class SlServerHelper extends AbstractObserverManager<SlEventListener> {
       log.showError(`screenLockMgr error -> getSwitchAccountAuthState. code: ${error?.code}`);
       HiKGReportBase.reportFault(DfxFaultEventTag.SCREEN_LOCK_MGR_ERROR,
         Object({ NAME: 'getScreenLockAuthState', CODE: error?.code }));
-      authState = screenLock.AuthState.UNAUTH;
+      authState = AuthState.UNAUTH;
     }
     let authType: AuthType;
     if (authState === AuthState.PRE_AUTHED_BY_CREDENTIAL) {
@@ -294,7 +294,7 @@ export class SlServerHelper extends AbstractObserverManager<SlEventListener> {
       authState = screenLock.getScreenLockAuthState(userId ?? AccountHelper.getInstance().currentLocalId);
     } catch (error) {
       log.showError(`getScreenLockAuthState failed. code: ${error.code}`);
-      authState = screenLock.AuthState.UNAUTH;
+      authState = screenLock.AuthState.NOT_AUTHED;
     }
     log.showInfo(`getScreenLockAuthState, authState: ${authState}`);
     return authState;

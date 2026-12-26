@@ -148,12 +148,26 @@ export class StrongAuthStateManager extends AbstractObserverManager<StrongAuthSt
    * @param reasonFlag: 强认证标识
    * @param userId: 需要强认证的用户ID，默认为当前用户
    */
+  private convertStrongAuthReasonFlags(reasonFlag: StrongAuthReasonFlags): screenLock.StrongAuthReasonFlags {
+    switch (reasonFlag) {
+      case StrongAuthReasonFlags.USER_REBOOT:
+        return screenLock.StrongAuthReasonFlags.AFTER_BOOT;
+      case StrongAuthReasonFlags.USER_TIMEOUT:
+        return screenLock.StrongAuthReasonFlags.AFTER_TIMEOUT;
+      case StrongAuthReasonFlags.USER_REQUEST:
+        return screenLock.StrongAuthReasonFlags.ACTIVE_REQUEST;
+      default:
+        return screenLock.StrongAuthReasonFlags.NONE;
+    }
+  }
+
   public setServiceStrongAuth(reasonFlag: StrongAuthReasonFlags, userId?: number): void {
     if (VerifyDataManager.getInstance().hasNoPwd) {
       return;
     }
     try {
-      screenLock.requestStrongAuth(reasonFlag, userId ?? AccountHelper.getInstance().currentLocalId);
+      screenLock.requestStrongAuth(this.convertStrongAuthReasonFlags(reasonFlag),
+        userId ?? AccountHelper.getInstance().currentLocalId);
     } catch (err) {
       log.showError(TAG, `setServiceStrongAuth failed, err: ${err.code}`);
     }

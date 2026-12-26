@@ -52,7 +52,7 @@ export default struct MediumButton {
     if (pixelMap === null) {
      this.isLight = true
     } else {
-      const lightColorDegree: effectKit.PictureLightColorDegree | null =
+      const lightColorDegree: effectKit.PictureLightDegree | null =
         await SCBSceneSessionManager.getLightDegree(pixelMap);
        this.isLight = lightColorDegree === EXTREMELY_LIGHT_COLOR_PICTURE ? true : false;
     }
