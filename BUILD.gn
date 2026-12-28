@@ -41,7 +41,7 @@ ohos_app("SceneBoard_hsp") {
   js_build_mode = "release"
   build_profile = "build-profile.json5"
   certificate_profile = "signature/sceneboard.p7b"
-  module_install_dir = "app/com.ohos.sceneboard"
+  module_install_dir = "app/SceneBoard"
 
   part_name = "scene_board"
   subsystem_name = "window"
@@ -63,7 +63,7 @@ ohos_app("SceneBoard_phone_dt") {
   js_build_mode = "release"
   build_profile = "build-profile.json5"
   certificate_profile = "signature/sceneboard.p7b"
-  module_install_dir = "app/com.ohos.sceneboard"
+  module_install_dir = "app/SceneBoard"
   if (scene_board_feature_product == "phone" || scene_board_feature_product == "pad") {
     build_modules = [
       "phone_sceneboard@ohosTest",
@@ -91,7 +91,7 @@ ohos_app("SceneBoard_app") {
   js_build_mode = "release"
   build_profile = "build-profile.json5"
   certificate_profile = "signature/sceneboard.p7b"
-  module_install_dir = "app/com.ohos.sceneboard"
+  module_install_dir = "app/SceneBoard"
   if (scene_board_feature_product == "phone") {
     build_modules = [
       "phone_sceneboard",
