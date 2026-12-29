@@ -43,7 +43,7 @@ const RECLAIM_RETRY_INTERVAL: number = 2000;
 const DEVICES_NOT_SUPPORTED: Set<string> = new Set();
 
 /**
- * 触发内存回收的场景
+ * 用于选择视图回收等级和 GC 策略的触发场景。
  */
 export enum TrimScene {
   CLEAR_MISSION_FULL = 0,
@@ -56,7 +56,7 @@ export enum TrimScene {
 }
 
 /**
- * 内存管理器,管理内存回收、gc水线监控策略,分发内存回收事件回调
+ * 按场景分发内存回收请求，并协调视图回收和 GC 监控。
  *
  * @since 2023-11-03
  */
@@ -71,17 +71,29 @@ export class MemoryManager {
 
   private isDebugScene: boolean = false;
 
+  /**
+   * 按场景、视图类型两级索引的默认回收等级。
+   */
   private trimStrategyMap: Map<TrimScene, Map<ViewType | string, TrimLevel>> =
     new Map<TrimScene, Map<ViewType | string, TrimLevel>>();
 
+  /**
+   * 仅为需要在回收后采样的场景配置 GC 决策器。
+   */
   private gcStrategyMap: Map<TrimScene, GcDecider> = new Map<TrimScene, GcDecider>();
 
+  /**
+   * 各场景上次通过限频检查的时间戳，单位为毫秒。
+   */
   private lastTrimTimeMap: Map<TrimScene, number> = new Map<TrimScene, number>();
 
   private bundleNameList: Array<string> = [];
 
   private endTimeout: number = NaN;
 
+  /**
+   * 上次因主题变化上报回收请求的时间戳，单位为毫秒。
+   */
   private lastReclaimTime: number = -1;
 
   private eventSubscriber: commonEventManager.CommonEventSubscriber | undefined = undefined;
@@ -98,7 +110,8 @@ export class MemoryManager {
   };
 
   private notificationSubscribe: notificationSubscribe.NotificationSubscriber = {
-    onEnabledNotificationChanged: (enableData: notificationSubscribe.EnabledNotificationCallbackData) => this.onEnabledNotificationChanged(enableData)
+    onEnabledNotificationChanged: (enableData: notificationSubscribe.EnabledNotificationCallbackData) =>
+      this.onEnabledNotificationChanged(enableData)
   };
 
   private constructor() {
@@ -108,9 +121,9 @@ export class MemoryManager {
   }
 
   /**
-   * 获取桌面应用信息管理对象
+   * 首次访问时创建管理器并注册通知订阅和调试命令。
    *
-   * @return 桌面应用信息管理对象单一实例
+   * @returns 进程内共享的内存管理器。
    */
   public static getInstance(): MemoryManager {
     if (MemoryManager.sInstance === null) {
@@ -120,21 +133,21 @@ export class MemoryManager {
   }
 
   /**
-   * 清理多任务场景触发内存回收接口回调
+   * 按清理最近任务的场景请求回收内存。
    */
   public notifyClearRecentMissions(): void {
     this.dispatchTrimMemory(TrimScene.CLEAR_MISSION);
   }
 
   /**
-   * 启动应用触发内存回收接口回调
+   * 按应用启动场景请求回收内存。
    */
   public notifyClearOpenApp(): void {
     this.dispatchTrimMemory(TrimScene.OPEN_APP);
   }
 
   /**
-   * 灭屏触发内存回收接口回调
+   * 设置全量 GC 场景标记，再按灭屏场景请求回收内存。
    */
   public notifyClearScreenOff(): void {
     this.isFullGcMemoryScene = true;
@@ -142,9 +155,9 @@ export class MemoryManager {
   }
 
   /**
-   * 指定特定的策略工厂实例初始化策略集合
+   * 在工厂有效时加载两类策略，并标记初始化完成。
    *
-   * @param factory 策略工厂实例
+   * @param factory 提供视图回收等级和 GC 决策器的策略工厂。
    */
   private initStrategyMaps(factory: StrategyFactory): void {
     if (!factory) {
@@ -157,9 +170,9 @@ export class MemoryManager {
   }
 
   /**
-   * 指定特定的策略工厂实例完成内存管理器的初始化
+   * 加载内存策略并注册锁屏状态回调。
    *
-   * @param factory 策略工厂实例
+   * @param factory 当前产品使用的策略工厂。
    */
   public initManager(factory: StrategyFactory): void {
     this.initStrategyMaps(factory);
@@ -167,34 +180,34 @@ export class MemoryManager {
   }
 
   /**
-   * 确认是否完成初始化
+   * 检查策略表是否曾完成初始化。
    *
-   * @returns true or false
+   * @returns 初始化标记，调用 unInitManager 后仍保留原值。
    */
   public isInitFinished(): boolean {
     return this.initFinished;
   }
 
   /**
-   * 检查当前状态
+   * 读取缓存的静态内存状态。
    *
-   * @returns true or false
+   * @returns 已设置静态内存场景标记时返回 true。
    */
   public checkIsStaticMemoryScene(): boolean {
     return this.isStaticMemoryScene;
   }
 
   /**
-   * 检查当前状态
+   * 查询 GC 控制器用于调度额外回收任务的场景标记。
    *
-   * @returns true or false
+   * @returns 已设置全量 GC 场景标记时返回 true。
    */
   public isFullMemoryScene(): boolean {
     return this.isFullGcMemoryScene;
   }
 
   /**
-   * 销毁MemoryMonitor
+   * 清空回收时间记录和策略表，并注销锁屏状态回调。
    */
   public unInitManager(): void {
     if (!this.initFinished) {
@@ -206,14 +219,26 @@ export class MemoryManager {
     this.unInitCallback();
   }
 
+  /**
+   * 注册锁屏时触发内存回收的控制器。
+   */
   private initCallback(): void {
     SCBTransitionManager.getInstance().registerUnlockTransitionController(this.unLockController, true);
   }
 
+  /**
+   * 注销初始化时注册的锁屏状态控制器。
+   */
   private unInitCallback(): void {
     SCBTransitionManager.getInstance().unRegisterUnlockTransitionController(this.unLockController, true);
   }
 
+  /**
+   * 按场景独立限制回收频率。未达到最小间隔的请求不会更新时间戳。
+   *
+   * @param trimScene 需要检查上次回收时间的场景。
+   * @returns 已达到最小间隔并更新时间戳时返回 true。
+   */
   private checkAndRefreshLastTrimTime(trimScene: TrimScene): boolean {
     let currentTime: number = Date.now();
     let lastTime: number = this.lastTrimTimeMap.get(trimScene) ?? 0;
@@ -226,51 +251,17 @@ export class MemoryManager {
   }
 
   /**
-   * 判断是否为静态内存测试场景
-   * @param isStaticMemoryScene 未使用到，后期整改
+   * 刷新应用列表。
+   *
+   * @param isStaticMemoryScene
    */
   public updateStaticMemoryScene(isStaticMemoryScene?: boolean): void {
-    // // 不在测试模式，退出
-    // if (!MemoryUtils.isMemoryScene()) {
-    //   log.showInfo(TAG, 'not in memory scene, return');
-    //   this.isStaticMemoryScene = false;
-    //   return;
-    // }
-    // 测试应用不够 30 个，退出
-    let containerSessionList = SCBSceneSessionManager.getInstance().getContainerSessionList();
-    if (containerSessionList.length < MIN_APP_COUNT) {
-      log.showInfo(TAG, `containerSessionList size is: ${containerSessionList.length}, return`);
-      this.isStaticMemoryScene = false;
-      return;
-    }
-    this.bundleNameList = containerSessionList.map((item) => {
-      if (item.primarySession && item.primarySession.sceneInfo) {
-        return item.primarySession.sceneInfo.bundleName;
-      }
-      return '';
-    }).filter(Boolean);
-    // // 拉起了特定应用且设备支持，才进行特殊优化回收
-    // this.isStaticMemoryScene = MemoryUtils.isStaticApps(this.bundleNameList);
-    // log.showInfo(TAG, `checkStaticMemoryScene: ${this.isStaticMemoryScene}.`);
-    // if (this.isStaticMemoryScene && this.isDeviceSupported()) {
-    //   this.changeIsInEnd(true);
-    //   ResUtils.clearModuleContexts();
-    //   this.dispatchTrimMemory(TrimScene.CLEAR_MISSION_FULL);
-    //
-    //   if (!isNaN(this.endTimeout)) {
-    //     clearTimeout(this.endTimeout);
-    //   }
-    //   this.endTimeout = setTimeout(() => {
-    //     log.showWarn(TAG, `set isInEnd to false by overTime`)
-    //     this.changeIsInEnd(false);
-    //     this.endTimeout = NaN;
-    //   }, TEST_END_TIMEOUT);
-    // }
   }
 
   /**
-   * 返回设备是否支持特殊回收
-   * @returns
+   * 优先读取物理版本号，读取结果为空时使用设备显示版本号。
+   *
+   * @returns 版本号前三个字符不在排除集合中时返回 true。
    */
   public isDeviceSupported(): boolean {
     let displayVersion: string = '';
@@ -286,9 +277,10 @@ export class MemoryManager {
   }
 
   /**
+   * 按场景限频并通知已配置的视图回收内存，随后按需触发一次 GC 监控。
    *
-   * @param trimScene 触发内存回收的场景
-   * @param level 整机内存水线等级
+   * @param trimScene 用于查找视图和 GC 策略的场景。
+   * @param memoryLevel 可选的系统内存水位，映射成功时覆盖各视图的默认回收等级。
    */
   private dispatchTrimMemory(trimScene: TrimScene, memoryLevel?: AbilityConstant.MemoryLevel): void {
     log.showWarn(TAG, `dispatchTrimMemory -> handle trim by scene:${TrimScene[trimScene]}, memoryLevel:${memoryLevel}`);
@@ -316,7 +308,7 @@ export class MemoryManager {
       controller.onTrimMemory(priorityTrimLevel ?? level, `scene:${TrimScene[trimScene].toString()}`);
     })
     if (this.gcStrategyMap.has(trimScene)) {
-      // 对于内存监控策略集内已注册的场景,触发一次内存监控逻辑
+      // 仅对配置了 GC 策略的场景触发一次采样。
       let decider: GcDecider | undefined = this.gcStrategyMap.get(trimScene);
       log.showDebug(TAG, `dispatchTrimMemory -> handle trim by decider:${decider?.toString()}.`);
       MemoryMonitor.getInstance().trimMonitorOnce(`trimeScene:${TrimScene[trimScene]}`, decider);
@@ -324,9 +316,10 @@ export class MemoryManager {
   }
 
   /**
-   * 根据内存水线获取回收等级
-   * @param level
-   * @returns
+   * 将系统内存水位映射为视图回收等级。
+   *
+   * @param level 应用收到的内存水位，可能未提供。
+   * @returns 用于覆盖默认策略的等级，无匹配项时返回 undefined。
    */
   private getTrimLevelByMemoryLevel(level: AbilityConstant.MemoryLevel | undefined): TrimLevel | undefined {
     switch (level) {
@@ -341,6 +334,13 @@ export class MemoryManager {
     }
   }
 
+  /**
+   * 判断可见视图是否应跳过完全回收。
+   *
+   * @param controller 用于判断视图可见性的控制器。
+   * @param trimScene 请求回收的场景。
+   * @returns 视图可见且场景不是全量任务清理时返回 true。
+   */
   private isCompleteTriDisabled(controller: ViewController, trimScene: TrimScene): boolean {
     if (!controller.isShowing()) {
       return false;
@@ -348,23 +348,24 @@ export class MemoryManager {
     return trimScene !== TrimScene.CLEAR_MISSION_FULL;
   }
 
+  /**
+   * 接收通知开关变化事件。
+   *
+   * @param enableData 通知订阅端上报的开关信息。
+   */
   private onEnabledNotificationChanged(enableData: notificationSubscribe.EnabledNotificationCallbackData): void {
-    // if (MemoryUtils.isMemoryScene()) {
-    //   // 静置过程中感知到通知开启，才认为结束静置
-    //   if (AppStorage.get<boolean>(IS_IN_TEST_END_PHRASE) && enableData.enable) {
-    //     if (!isNaN(this.endTimeout)) {
-    //       clearTimeout(this.endTimeout);
-    //       this.endTimeout = NaN;
-    //     }
-    //     log.showInfo(TAG, `onEnabledNotificationChanged to ${enableData.enable}`);
-    //     this.changeIsInEnd(false);
-    //   }
-    // }
   }
 
-  /** gridSwiper内存优化器 */
+  /**
+   * 协调网格布局的优化与恢复。
+   */
   public readonly gridLayoutOptimizer: GridLayoutMemoryOptimizer = new GridLayoutMemoryOptimizer();
 
+  /**
+   * 同步更新 AppStorage 状态。
+   *
+   * @param targetVal 为 true 时请求启动优化，为 false 时结束优化。
+   */
   private changeIsInEnd(targetVal: boolean): void {
     AppStorage.setOrCreate<boolean>(IS_IN_TEST_END_PHRASE, targetVal);
     if (targetVal) {
@@ -374,7 +375,9 @@ export class MemoryManager {
     }
   }
 
-  /** 注册 hidumper debugger */
+  /**
+   * 注册控制 HiDumper 命令。
+   */
   private registerDebug(): void {
     const debugCommand: DebugCommand[] = [
       {
@@ -446,6 +449,9 @@ export class MemoryManager {
     DebugCommandManager.getInstance().register(TAG, debugCommand);
   }
 
+  /**
+   * 创建应用资源变更事件订阅者，用于在主题切换后请求回收。
+   */
   reclaimInThemeChange(): void {
     const subscribeInfo: commonEventManager.CommonEventSubscribeInfo = {
       events: ['usual.event.BUNDLE_RESOURCES_CHANGED']
@@ -465,6 +471,9 @@ export class MemoryManager {
     }
   }
 
+  /**
+   * 忽略异常事件，并根据上次调用上报接口的时间限制回收频率。
+   */
   private subScribeThemeChange(): void {
     commonEventManager.subscribe(this.eventSubscriber, async (err, eventData): Promise<void> => {
       log.showInfo(TAG, 'receive: EVENT_BUNDLE_RESOURCES_CHANGED');
@@ -481,6 +490,9 @@ export class MemoryManager {
     });
   }
 
+  /**
+   * 定时检查导航手势，手势结束后上报回收请求，达到重试上限后停止检查。
+   */
   private tryReclaim(): void {
     let retry_times = 0;
     let intervalId = setInterval(() => {
@@ -500,8 +512,9 @@ export class MemoryManager {
   }
 
   /**
-   * ability onMemoryLevel接口处理
-   * @param level
+   * 通过内存水位场景分发应用收到的内存通知。
+   *
+   * @param level 用于选择回收等级的系统内存水位。
    */
   public handleMemoryLevel(level: AbilityConstant.MemoryLevel): void {
     this.dispatchTrimMemory(TrimScene.MEMORY_LEVEL, level);

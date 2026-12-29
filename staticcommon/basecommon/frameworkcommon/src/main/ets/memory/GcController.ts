@@ -23,11 +23,11 @@ const TAG = 'GcController';
 const log: Logger = Logger.getLogHelper(LogDomain.SCB);
 const STATIC_GC_INTERVAL = 3000;
 export const DELAY_GC_TIMEOUT: number = 1000;
-/** reclaim释放时间间隔 ms */
+/** 周期回收请求的间隔，单位为毫秒。 */
 const STATIC_SCENE_RECLAIM_INTERVAL: number = 30 * 1000;
 
 /**
- * 需要错峰GC的动画场景定义
+ * 需要推迟 GC 请求的动画场景位标记。
  */
 export enum AnimatorScene {
   // 空场景
@@ -46,28 +46,39 @@ declare class ArkTools {
 }
 
 /**
- * 进程Gc控制器
- * 处理实际的Gc请求,提供动画场景的Gc错峰机制
+ * 在动画期间推迟 GC 请求，并按内存场景调度额外回收任务。
  *
  * @since 2023-11-04
  */
 export class GcController {
   private static mInstance: GcController;
 
+  /**
+   * 当前推迟 GC 的动画标记，多个场景可同时生效。
+   */
   private currentScene: AnimatorScene = AnimatorScene.FREE;
 
+  /**
+   * 延迟重试 GC 请求的定时器标识。
+   */
   private gcTaskId: number | null = null;
 
+  /**
+   * 超时后统一清除所有动画标记的定时器标识。
+   */
   private restoreTaskId: number | null = null;
 
+  /**
+   * 周期回收定时器标识，值为 0 时表示没有记录活动定时器。
+   */
   private intervalId: number = 0;
 
   private closeTimerInfo: Array<string> = [];
 
   /**
-   * 获取GC控制器单例
+   * 首次访问时创建 GC 控制器。
    *
-   * @return 单例实例
+   * @returns 通过 globalThis 共享的控制器。
    */
   static getInstance(): GcController {
     if (globalThis.GcController == null) {
@@ -77,14 +88,13 @@ export class GcController {
   }
 
   /**
-   * 请求触发一次GC
+   * 空闲时立即尝试发送 GC 提示，动画期间延迟重试。
    *
-   * @param reason 触发GC的原因
-   * @return 是否已立即触发
+   * @param reason 重试时沿用的请求原因。
+   * @returns 立即尝试时返回 true，延迟重试时返回 false。
    */
   public requestGcTask(reason: string): boolean {
     log.showInfo(TAG, `requestGcTask -> reason:${reason}, currentScene:${this.currentScene}`);
-    // 如果空闲,直接执行,否则延迟触发
     if (this.currentScene === AnimatorScene.FREE) {
       this.triGc(reason);
       return true;
@@ -100,9 +110,9 @@ export class GcController {
   }
 
   /**
-   * 请求在1秒内进行GC错峰
+   * 追加动画标记，并重置用于清除全部标记的共用超时定时器。
    *
-   * @param scene 请求GC错峰的场景
+   * @param scene 需要推迟 GC 的动画场景。
    */
   public delayGcTask(scene: AnimatorScene): void {
     this.currentScene |= scene;
@@ -116,27 +126,27 @@ export class GcController {
   }
 
   /**
-   * 结束GC错峰
+   * 仅清除指定的动画标记，已安排的重试仍按原时间执行。
    *
-   * @param scene 结束GC错峰的场景
+   * @param scene 不再需要推迟 GC 的动画场景。
    */
   public restoreGcTask(scene: AnimatorScene): void {
     this.currentScene &= ~scene;
   }
 
   /**
-   * 获取当前的场景值
+   * 读取当前用于推迟 GC 的动画标记。
    *
-   * @returns 当前场景值
+   * @returns 活动场景的位掩码，无活动场景时为 FREE。
    */
   public getCurrentScene(): AnimatorScene {
     return this.currentScene;
   }
 
   /**
-   * 触发GC
+   * 跳过动画检查直接发送 GC 提示，全量 GC 场景下额外调度回收任务。
    *
-   * @param 触发原因
+   * @param reason 日志中记录的 GC 触发原因。
    */
   triGc(reason: string): void {
     log.showInfo(TAG, `triGc -> start forceFullGC, reason:${reason}`);
@@ -146,7 +156,7 @@ export class GcController {
     const isMemoryScene: boolean = isFullGcScene;
     Trace.start(`${TAG}_triGc`);
     try {
-      // testMode下额外触发reclaim
+      // 全量 GC 场景下，发送 GC 提示后额外安排内存回收。
       if (isMemoryScene) {
         ArkTools.hintGC();
         this.reportDelayReclaimIfNeed(isFullGcScene);
@@ -162,7 +172,9 @@ export class GcController {
   }
 
   /**
-   * 检查是否需要reclaim
+   * 延迟上报首次回收请求，随后定期上报并尝试触发全量 GC。
+   *
+   * @param isFullGcScene 为 true 时无需检查静态内存场景即可安排回收。
    */
   private reportDelayReclaimIfNeed(isFullGcScene: boolean): void {
     if (!isFullGcScene && !MemoryManager.getInstance().checkIsStaticMemoryScene()) {
@@ -187,13 +199,18 @@ export class GcController {
         try {
           ArkTools.forceFullGC();
         } catch (error) {
-          log.error(TAG,`forceFullGC failed: ${error}`);
+          log.error(TAG, `forceFullGC failed: ${error}`);
         }
         this.closeTimerInfo.push(new Date().toString());
       }, STATIC_SCENE_RECLAIM_INTERVAL);
     }, 3000);
   }
 
+  /**
+   * 停止当前周期回收定时器，通知横幅触发的请求除外。
+   *
+   * @param info 停止定时器时记录的操作或视图标识。
+   */
   public clearInterval(info: string): void {
     // if (MemoryUtils.isMemoryScene() && MemoryManager.getInstance().checkIsStaticMemoryScene()) {
     //   log.showInfo(TAG, 'cancel clear interval in memory static testing scene');

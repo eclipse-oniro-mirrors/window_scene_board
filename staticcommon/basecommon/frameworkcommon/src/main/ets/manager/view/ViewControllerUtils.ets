@@ -15,6 +15,12 @@
 import { ViewArea } from '@ohos/frameworkwrapper';
 
 export class ViewControllerUtils {
+  /**
+   * 以组件的全局位置为矩形原点，将区域字段转为数值。
+   *
+   * @param area ArkUI 提供的组件区域。
+   * @returns 转换后的视图区域，转换过程不换算单位。
+   */
   static convertArea(area: Area): ViewArea {
     return {
       left: Number(area.globalPosition.x),

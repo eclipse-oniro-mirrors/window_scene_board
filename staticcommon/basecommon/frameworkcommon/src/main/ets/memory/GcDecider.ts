@@ -15,34 +15,38 @@
 import type { MemoryInfo } from './MemoryInfo';
 
 /**
- * Gc决策接口定义
- *
+ * 内存监控器在请求 GC 前使用的判断策略。
  *
  * @since 2023-11-04
  */
 export interface GcDecider {
   /**
-   * 根据memoryInfo判断是否需要请求触发Gc
+   * 根据单次采样判断是否需要请求 GC。
    *
-   * @param info memoryInfo
-   * @returns boolean true or false
+   * @param info 进程内存样本。
+   * @returns 需要监控器请求 GC 时返回 true。
    */
   isNeedRequestGc(info: MemoryInfo): boolean;
 
   /**
-   * 打印内容
+   * 生成用于内存监控日志的策略描述。
    *
-   * @returns 内容
+   * @returns 可写入日志的策略信息。
    */
   toString(): string;
 }
 
 /**
- * 基于pss数值监控的Gc决策器
+ * 当样本的 PSS 非零且严格大于阈值时请求 GC。
  */
 export class PssGcDecider implements GcDecider {
   monitorPss: bigint;
 
+  /**
+   * 创建 PSS 决策器，当前构造函数未初始化阈值字段。
+   *
+   * @param monitorPss 可选的 PSS 阈值，当前未使用。
+   */
   constructor(monitorPss?: bigint) {
     // this.monitorPss = monitorPss ?? DEFAULT_MEMORY_GC_PSS_KB;
   }
@@ -60,7 +64,7 @@ export class PssGcDecider implements GcDecider {
 }
 
 /**
- * 多任务清理场景Gc决策器
+ * 在全量任务清理场景中沿用 PSS 阈值判断策略。
  */
 export class ClearMissionFullGcDecider extends PssGcDecider {
   public isNeedRequestGc(info: MemoryInfo): boolean {
